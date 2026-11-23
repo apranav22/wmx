@@ -1,0 +1,12 @@
+# Dreamer / Crafter env: Python 3.11, separate from wmx's 3.13 project (see README).
+# torch + torchvision come first, from the CUDA (or CPU) index matching the machine:
+#   uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+numpy<2
+crafter
+ruamel.yaml
+tensorboard
+gym==0.26.2
+opencv-python-headless
+pandas
+matplotlib
+einops
