@@ -178,3 +178,29 @@ tmux new -d -s study 'scripts/run/study.sh all 2>&1 | tee logs/study_all.log'   
 
 Results: `results/runs/study/<sweep>/` (raw) and `results/analysis/study/<exp>/` (CSVs and figures). Back up the
 figures with `git add -f results/analysis/study`.
+
+**Before moving on:** across N, d* and peak true return should increase with N. Measured with `base.yaml`
+(5 seeds): d* ≈ 1.6 at N=500, 2.0 at N=2000, 3.8 at N=10000. The old 0.21 / 0.28 came from the pilot, not this pipeline.
+
+## 4. Scaling on larger maps (HPC)
+8x8 is exploited only up to N ≈ 10K, too narrow a range for a power law (`EXPERIMENT_LOG.md`). Random 12x12 and 16x16
+maps (`base_12x12.yaml`, `base_16x16.yaml`) keep coverage incomplete for longer.
+
+```bash
+# once, on a login node
+git clone -b <branch> https://github.com/namesarnav/wmx.git && cd wmx
+uv sync                                    # or: poetry install
+uv run pytest -q
+# fill in the #SBATCH account/partition lines in scripts/slurm/array.sbatch
+export WMX_RUN="uv run"                    # unset to use poetry
+
+# stage A: where is the exploited window? 40 runs per size
+for s in 8x8 12x12 16x16; do uv run python scripts/sweep.py configs/frozenlake/pilot_$s.yaml --slurm; done
+uv run python analysis/scaling.py results/runs/pilot_16x16      # -> reports/pilot_16x16/scaling.md
+
+# stage B: set N in scaling_<size>.yaml to ~12 values across the window, then 360 runs per size
+uv run python scripts/sweep.py configs/frozenlake/scaling_16x16.yaml --slurm
+uv run python scripts/sweep.py configs/frozenlake/scaling_16x16.yaml --list | grep -c todo   # progress
+uv run python analysis/scaling.py results/runs/scaling_16x16
+```
+Re-submitting a sweep skips runs with a `done` file. Runs record the git hash, so run from a clean checkout.

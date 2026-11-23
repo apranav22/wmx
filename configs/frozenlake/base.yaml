@@ -2,6 +2,10 @@ task: frozenlake
 exp: base               # set by the sweep (sweep file stem)
 seed: 0                 # set by the sweep
 map_name: 8x8
+map_size: 8
+map_p: 0.8              # random maps only
+map_seed: 0             # random maps only
+time_limit: 100         # FrozenLake-v1 default
 slippery: true
 N: 2000
 data_eps: 0.2           # CONTEXT.md Task 1: optimal policy + 20% random actions

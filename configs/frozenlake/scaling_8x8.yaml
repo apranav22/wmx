@@ -1,0 +1,6 @@
+# Stage B: the scaling sweep. Set N to ~12 log-spaced values spanning the exploited window from stage A.
+base: configs/frozenlake/base.yaml
+results_dir: results/runs
+n_seeds: 30
+grid:
+  N: [300, 600, 1000, 2000, 3000, 6000, 10000, 20000, 30000, 60000, 100000, 300000]

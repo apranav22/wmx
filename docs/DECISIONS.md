@@ -143,6 +143,33 @@ Every one is a config field marked `# TODO(Arnav): decide`. The placeholders let
 - **Scaling:** a joint log-linear law in N, M, H (the factors that vary), fitted on non-held-out cells. Each held-out cell is reported with its prediction, its observation, its CI, and whether the prediction falls inside the CI.
 - **Q3 onset:** the first d at which the imagined−true gap exceeds its d=0 value by ε. Predictors: √(ε/δ), H and 1/(1−γ), compared by Spearman ρ on log axes.
 
+## Implementation choices
+- **Configs:** plain YAML → frozen dataclasses with no defaults (missing/unknown field = error). Hydra removed.
+- **Packaging:** Poetry. Python stays 3.13.7 for Phase 1; revisit (3.11) before Crafter/Minari/TRL.
+- **Terminal states:** the true model reads them from `env.unwrapped.P`; the learned model marks a state terminal
+  iff the data contains a transition into it with `terminated=True`. Mass reaching a terminal state leaves the episode.
+- **d visits are undiscounted** (trajectory KL is undiscounted) even when γ < 1; returns are discounted.
+- **Horizon:** one `H` is both the optimized and the evaluated horizon (exact, from μ₀; no MBPO branching in the
+  tabular case). `H` ≤ env time limit, which is 100 for `FrozenLake-v1` even on 8×8.
+- **Fill rule "nearest":** copies the seen action in the same state with the smallest cyclic index distance.
+  FrozenLake actions are ordered left/down/right/up, so cyclic neighbours are the perpendicular moves.
+  If no action in the state was seen, it falls back to a self-loop.
+- **Fill rule "optimistic":** jump to the goal with reward 1; the goal is also marked terminal in the model.
+- **Data policy:** greedy w.r.t. discounted value iteration on the true model (`data_vi_gamma`=0.99), ε=0.2 random.
+- **Optimizer:** plain SGD on softmax logits (initialised at log π₀) with the exact gradient from autograd.
+  SGD rather than Adam so that, with the true model, true return is monotone (sanity test 6).
+- **Real-env check:** after optimization, the final policy's exact true return must match `mc_episodes` real
+  rollouts within 5·max(SE, 1/episodes), and the real-env step counter must have increased. Otherwise the run fails.
+- **Reference lines:** π₀ = first row; ceiling = exact optimal return (`ceiling_return`, finite-horizon DP).
+  IQL is not run for FrozenLake (the exact optimum is a tighter ceiling); IQL arrives with MuJoCo.
+- **Schema:** `M` and `ensemble_disagreement` are empty for tabular runs; extra columns `fill`, `gamma`, `ceiling_return`.
+- **Random maps:** `map_name: random` draws a `map_size`² map with gymnasium's `generate_random_map(p=map_p)`,
+  fixed by `map_seed` across data seeds. 12x12 and 16x16 use p = 0.85, map_seed 5: optimum 0.79 / 0.81 at H 200 / 400
+  (stock 8x8: 0.64). At p = 0.8 the optimum is ≈ 0 (slipping into holes); at p = 0.95 it is ≈ 1 (no risk to exploit).
+- **Scaling analysis** (`analysis/scaling.py`): valid cell = ≥ 50% of seeds exploited and ≤ 10% with no peak;
+  held-out = largest valid N; pass = |obs − pred| ≤ 1.96 SE. Rules fixed before the HPC sweep.
+- **Safe-horizon grid:** H ∈ {20..100} (the goal is ≥14 steps away), γ ∈ {0.9..1.0}, three N values.
+
 ## VERIFY locations
 Check each of these first when you run.
 - `configs/frozenlake/base.yaml` `lr` — tune so that true return peaks and then falls within `steps`.

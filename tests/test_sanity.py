@@ -18,7 +18,7 @@ QS = [0.5, 0.95]
 
 @pytest.fixture(scope="module")
 def setup():
-    env = make_env("8x8", True, seed=0)
+    env = make_env("8x8", True, seed=0, map_size=8, map_p=0.8, map_seed=0, time_limit=H)
     m = true_model(env)
     S, A = m.R.shape
     data = collect(env, m, 2000, 0.2, 0.99, np.random.default_rng(0))
