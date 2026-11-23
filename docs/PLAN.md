@@ -13,9 +13,10 @@ src/wmx/
   envs/frozenlake.py   make_env (+StepCounter), collect, goal_state, mc_return
   train/frozenlake.py  per-run pipeline (CONTEXT.md §4) incl. freeze + real-env checks
   train/__init__.py    RUNNERS registry (task -> run function)
-configs/frozenlake/    base, debug, n_sweep, fill_ablation, safe_horizon
+configs/frozenlake/    base, base_12x12, base_16x16, debug, n_sweep, fill_ablation, safe_horizon, pilot_*, scaling_*
 scripts/               run.py, sweep.py (resumable, local/SLURM), slurm/array.sbatch, plot_run.py
 tests/                 test_sanity.py (CONTEXT.md §7), test_tabular.py (unit + end-to-end)
+analysis/scaling.py    per-run d*, Gao fits, cell table, pre-registered held-out power-law test
 ```
 
 ## Checklist

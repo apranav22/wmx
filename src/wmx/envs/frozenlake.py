@@ -2,6 +2,7 @@
 import gymnasium as gym
 import numpy as np
 import torch
+from gymnasium.envs.toy_text.frozen_lake import generate_random_map
 
 from wmx.models.tabular import Model
 
@@ -18,8 +19,19 @@ class StepCounter(gym.Wrapper):
         return self.env.step(action)
 
 
-def make_env(map_name: str, slippery: bool, seed: int) -> StepCounter:
-    env = StepCounter(gym.make("FrozenLake-v1", map_name=map_name, is_slippery=slippery))
+STOCK_SIZES = {"4x4": 4, "8x8": 8}
+
+
+def make_env(map_name: str, slippery: bool, seed: int, map_size: int, map_p: float, map_seed: int,
+             time_limit: int) -> StepCounter:
+    """Stock map ("4x4", "8x8") or map_name="random": a map_size x map_size map with frozen-tile prob map_p,
+    drawn by gymnasium's generate_random_map (always has a start-goal path), fixed by map_seed."""
+    if map_name == "random":
+        desc = generate_random_map(size=map_size, p=map_p, seed=map_seed)
+        env = gym.make("FrozenLake-v1", desc=desc, is_slippery=slippery, max_episode_steps=time_limit)
+    else:
+        env = gym.make("FrozenLake-v1", map_name=map_name, is_slippery=slippery, max_episode_steps=time_limit)
+    env = StepCounter(env)
     env.reset(seed=seed)
     env.action_space.seed(seed)
     return env

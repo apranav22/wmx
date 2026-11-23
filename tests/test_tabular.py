@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import torch
+import yaml
 
 from wmx.config import make_config
 from wmx.metrics import evaluate, optimal_return, weighted_quantile
@@ -56,7 +57,8 @@ def test_weighted_quantile():
 
 
 def test_pipeline_end_to_end(tmp_path):
-    cfg = make_config(dict(task="frozenlake", exp="test", seed=0, map_name="8x8", slippery=True, N=500,
+    cfg = make_config(dict(task="frozenlake", exp="test", seed=0, map_name="8x8", map_size=8, map_p=0.8,
+                           map_seed=0, time_limit=100, slippery=True, N=500,
                            data_eps=0.2, data_vi_gamma=0.99, fill="self", pi0_eps=1e-3, gamma=1.0, H=100,
                            lr=1.0, steps=20, every=10, delta_quantiles=[0.95], mc_episodes=300))
     df = run(cfg, tmp_path)
@@ -68,3 +70,17 @@ def test_pipeline_end_to_end(tmp_path):
 def test_config_rejects_missing_field():
     with pytest.raises(TypeError):
         make_config(dict(task="frozenlake"))
+
+
+def test_random_map_is_fixed_by_map_seed():
+    from wmx.envs.frozenlake import make_env
+    desc = lambda seed, map_seed: make_env("random", True, seed, 12, 0.8, map_seed, 200).unwrapped.desc.tolist()
+    assert desc(0, 3) == desc(1, 3) != desc(0, 4)
+    env = make_env("random", True, 0, 12, 0.8, 3, 200)
+    assert env.unwrapped.desc.shape == (12, 12) and env.spec.max_episode_steps == 200
+
+
+def test_config_rejects_mismatched_stock_size():
+    cfg = yaml.safe_load(open("configs/frozenlake/base.yaml"))
+    with pytest.raises(ValueError):
+        make_config({**cfg, "map_size": 16})

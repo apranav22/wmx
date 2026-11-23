@@ -34,6 +34,11 @@ Each is a config field with a placeholder marked `# TODO(Arnav): decide` in `con
 - **Reference lines:** π₀ = first row; ceiling = exact optimal return (`ceiling_return`, finite-horizon DP).
   IQL is not run for FrozenLake (the exact optimum is a tighter ceiling); IQL arrives with MuJoCo.
 - **Schema:** `M` and `ensemble_disagreement` are empty for tabular runs; extra columns `fill`, `gamma`, `ceiling_return`.
+- **Random maps:** `map_name: random` draws a `map_size`² map with gymnasium's `generate_random_map(p=map_p)`,
+  fixed by `map_seed` across data seeds. 12x12 and 16x16 use p = 0.85, map_seed 5: optimum 0.79 / 0.81 at H 200 / 400
+  (stock 8x8: 0.64). At p = 0.8 the optimum is ≈ 0 (slipping into holes); at p = 0.95 it is ≈ 1 (no risk to exploit).
+- **Scaling analysis** (`analysis/scaling.py`): valid cell = ≥ 50% of seeds exploited and ≤ 10% with no peak;
+  held-out = largest valid N; pass = |obs − pred| ≤ 1.96 SE. Rules fixed before the HPC sweep.
 - **Safe-horizon grid:** H ∈ {20..100} (the goal is ≥14 steps away), γ ∈ {0.9..1.0}, three N values.
 
 ## VERIFY locations

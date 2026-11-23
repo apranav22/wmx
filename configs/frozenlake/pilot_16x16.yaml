@@ -1,0 +1,6 @@
+# Stage A: where does exploitation live on a 16x16 map? 8 log-spaced N x 5 seeds = 40 runs.
+base: configs/frozenlake/base_16x16.yaml
+results_dir: results/runs
+n_seeds: 5
+grid:
+  N: [300, 1000, 3000, 10000, 30000, 100000, 300000, 1000000]

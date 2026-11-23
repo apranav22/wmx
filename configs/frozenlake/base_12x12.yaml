@@ -1,0 +1,21 @@
+task: frozenlake
+exp: base_12x12         # set by the sweep (sweep file stem)
+seed: 0                 # set by the sweep
+map_name: random
+map_size: 12
+map_p: 0.85             # frozen-tile prob; ~20% holes
+map_seed: 5             # optimum 0.79 (8x8 stock: 0.64); fixed across data seeds
+time_limit: 200
+slippery: true
+N: 2000
+data_eps: 0.2
+data_vi_gamma: 0.99
+fill: self
+pi0_eps: 1.0e-3         # TODO(Arnav): decide  (pi0 smoothing, CONTEXT.md §3.5)
+gamma: 1.0              # TODO(Arnav): decide  (discount, CONTEXT.md §3.5)
+H: 200                  # ~2x the 8x8 horizon for a 1.5x longer path
+lr: 1.0                 # checked at N=5K: peaks at step ~325 of 5000; lr 3+ peaks too early for every=25
+steps: 5000
+every: 25
+delta_quantiles: [0.5, 0.9, 0.95, 0.99]  # TODO(Arnav): decide which quantile is primary
+mc_episodes: 2000
