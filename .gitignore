@@ -25,3 +25,5 @@ CLAUDE.md
 CONTEXT.md
 AGENT.md
 PROMPT.md
+# uv users: poetry.lock is canonical; an untracked uv.lock would mark every run "-dirty" in git.txt
+uv.lock
