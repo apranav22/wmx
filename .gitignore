@@ -27,3 +27,6 @@ AGENT.md
 PROMPT.md
 # uv users: poetry.lock is canonical; an untracked uv.lock would mark every run "-dirty" in git.txt
 uv.lock
+
+# Dreamer runs (experiments/dreamer); on burst they live in /scratch
+runs/

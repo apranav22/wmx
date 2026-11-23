@@ -214,3 +214,8 @@ Ceiling (exact optimum, undiscounted, 100 steps): 0.641.
 - **2026-11-22 22:45.** Stage A 12x12 done (40/40). Band N = 1K–10K (exploited 100 / 80 / 60%). Converges to
   d ≈ 4.4 (8x8: 3.24); 96% of the ceiling 0.793 at N = 1M. d\* in band 2.75 / 3.14 / 4.20 (ρ 0.59, p 0.02) =
   0.62 / 0.71 / 0.95 of d_conv: rising, but toward the bound.
+- **2026-11-22 23:00.** Burst: OOD only, account `csci_ga_3033_125-2026fa`, A100 `c12m85-a100-1`, idle-GPU
+  shutdown at 20 min. Env built on burst scratch (torch 2.14.1+cu126, numpy 1.26.4, crafter OK).
+  Ported Dreamer to wmx branch `crafter-dreamer`: `experiments/dreamer/` + vendored `third_party/dreamerv3_torch/`;
+  rtx2/Windows parts dropped; actor-critic resume (`latest_ac.pt` with optimizers); `--stop_after_bc`;
+  `bench.py`; burst Slurm scripts; CPU `smoke.sh`.

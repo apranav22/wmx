@@ -17,6 +17,10 @@ Each is a config field with a placeholder marked `# TODO(Arnav): decide` in `con
 ## Implementation choices
 - **Configs:** plain YAML → frozen dataclasses with no defaults (missing/unknown field = error). Hydra removed.
 - **Packaging:** Poetry. Python stays 3.13.7 for Phase 1; revisit (3.11) before Crafter/Minari/TRL.
+- **Crafter env:** `experiments/dreamer/` runs in its own Python 3.11 venv (`requirements.txt`; torch from the
+  CUDA index), outside the `wmx` package, because crafter + gym 0.26 need `numpy<2`. DreamerV3 is vendored
+  (NM512/dreamerv3-torch, PyTorch) rather than the official JAX code: `frozen.py` freezes the WM, clones π₀
+  and trains in imagination, which is simpler in PyTorch. JAX is the fallback if `bench.py` is too slow.
 - **Terminal states:** the true model reads them from `env.unwrapped.P`; the learned model marks a state terminal
   iff the data contains a transition into it with `terminated=True`. Mass reaching a terminal state leaves the episode.
 - **d visits are undiscounted** (trajectory KL is undiscounted) even when γ < 1; returns are discounted.
