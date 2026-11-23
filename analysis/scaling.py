@@ -37,12 +37,14 @@ def per_run(run_dir: Path) -> dict:
     row = dict(cfg, alpha=np.nan, beta=np.nan, r2=np.nan, dstar_fit=np.nan, gain_fit=np.nan, R0=R[0], peak=R[i], end=R[-1], imag_end=df.imagined_return.iloc[-1], dstar=d[i],
                d_end=d[-1], gain=R[i] - R[0], no_peak=i >= len(R) - 2,
                exploited=R[i] - R[-1] >= DROP_RULE * R[i], ceiling=df.ceiling_return.iloc[0])
+    if (d > 0).sum() < 3:  # policy never left pi0 (e.g. no reward in the data): nothing to fit
+        return row
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             (a, b), _ = curve_fit(gao, d[d > 0], (R - R[0])[d > 0], p0=(0.1, 0.05), maxfev=20000)
-        y, yhat = R - R[0], gao(d, a, b)
-        row |= dict(alpha=a, beta=b, r2=1 - ((y - yhat) ** 2).sum() / ((y - y.mean()) ** 2).sum())
+            y, yhat = R - R[0], gao(d, a, b)
+            row |= dict(alpha=a, beta=b, r2=1 - ((y - yhat) ** 2).sum() / ((y - y.mean()) ** 2).sum())
         row |= dict(dstar_fit=np.exp(a / b - 1), gain_fit=b * np.exp(a / b - 1)) if b > 0 else {}
     except RuntimeError:
         pass

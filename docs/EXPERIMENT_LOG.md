@@ -191,3 +191,26 @@ Ceiling (exact optimum, undiscounted, 100 steps): 0.641.
   17 tests pass.
 - **2026-11-22.** lr probe, 12x12, N = 5K, 2 seeds: lr 1.0 peaks at step 325 (d\* 3.3–4.4), true 0.36 / 0.52 → 0.27 /
   0.31, imagined → 0.97; both seeds exploited. lr 3 / 10 peak by step 100 / 25 (too coarse at `every` 25). Keep lr 1.0.
+- **2026-11-22 19:10.** Stage A launched on the Mac (CPU): `pilot_{16x16,12x12,8x8}.yaml`, 120 runs, 7 parallel.
+  Runs from a clean detached worktree `../wmx-runs` at f519d68 so `git.txt` is not dirty; results in
+  `../wmx-runs/results/runs/pilot_*`. Ignored `uv.lock` (f519d68) for the same reason.
+- **2026-11-22 21:32.** Moved stage A to crunchy1 (CIMS, 64 cores): repo `/scratch/pa2896/wmx-runs` at f519d68,
+  CPU-only torch venv on scratch, tmux `stageA`, 24 workers at nice 10, logs `/scratch/pa2896/stageA/logs`.
+  Mac runs stopped (they were thermally throttled; none of the 16x16 runs finished in 2 h).
+- **2026-11-22.** Scope: the final talk is 5 min, so it presents Crafter and Sokoban only. The full list stays
+  (FrozenLake, Crafter, MuJoCo, Sokoban, mechanisms 5a–d); FrozenLake becomes method validation for the report.
+  The 300 A100-h go to Crafter and Sokoban.
+- **2026-11-22 21:49.** Stage B automated on crunchy1: tmux `stageB` runs `/scratch/pa2896/stageB/watch.sh`. It waits
+  for stage A, writes reports to `/scratch/pa2896/stageA/reports/`, picks the map and grid with
+  `analysis/pick_stage_b.py` (`stageB/decision.md`), runs the sweep (24 workers, nice 10), then `scaling.py` →
+  `stageB/report/`. Generated files stay outside the repo so `git.txt` stays clean.
+- **2026-11-22 21:45.** Stage A 8x8 (38/40 runs): exploited window is N = 300–3000 only. N = 10K: 40% exploited;
+  N ≥ 30K: 60–100% of seeds never peak (true return still rising at 5000 steps), d\* ≈ 3.2, gain 0.37 (the ceiling).
+- **2026-11-22 22:10.** Stage A 12x12 (24/40): band N = 1K–10K; N = 300 never moves (π₀ 0.01, no reward in data).
+  d\* rises with N (2.75 → 4.20), unlike 8x8. Fixed `scaling.py` crash on runs with d ≡ 0 (empty Gao fit); the
+  watcher uses a fixed copy in `stageB/` so the repo on crunchy1 stays clean.
+- **2026-11-22 22:27.** Stage B now runs every map with a band ≥ 3 cells, smallest first (rule change in
+  `DECISIONS.md`). Dry run: 8x8 (300–3K) and 12x12 (1K–10K), both WEAK, 360 runs each. Added `EXPERIMENTS.md`.
+- **2026-11-22 22:45.** Stage A 12x12 done (40/40). Band N = 1K–10K (exploited 100 / 80 / 60%). Converges to
+  d ≈ 4.4 (8x8: 3.24); 96% of the ceiling 0.793 at N = 1M. d\* in band 2.75 / 3.14 / 4.20 (ρ 0.59, p 0.02) =
+  0.62 / 0.71 / 0.95 of d_conv: rising, but toward the bound.

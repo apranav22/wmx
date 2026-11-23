@@ -168,6 +168,13 @@ Every one is a config field marked `# TODO(Arnav): decide`. The placeholders let
   (stock 8x8: 0.64). At p = 0.8 the optimum is ≈ 0 (slipping into holes); at p = 0.95 it is ≈ 1 (no risk to exploit).
 - **Scaling analysis** (`analysis/scaling.py`): valid cell = ≥ 50% of seeds exploited and ≤ 10% with no peak;
   held-out = largest valid N; pass = |obs − pred| ≤ 1.96 SE. Rules fixed before the HPC sweep.
+- **Stage B selection** (`analysis/pick_stage_b.py`): per pilot, the longest run of consecutive valid N (cells with
+  ≥ 3 seeds). Every map with ≥ 3 cells runs, smallest first; < 4 cells is marked WEAK. Grid: 12 log-spaced N across
+  the window (2 s.f.) × 30 seeds. Every map's result is reported, pass or fail.
+  Changed 2026-11-22, before any stage B data: the first rule ran only the widest window (ties to the smaller map).
+  With 8x8 and 12x12 tied at one decade, that picked 8x8, where d\* is pinned below d(π\*, π₀) = 3.24. 12x12 has room
+  for d\* to move, and the contrast between maps is the result. CPU is free on crunchy1.
+  Seeds 0–4 repeat the pilot's seeds where N coincides (window edges), so 25 of 30 are fresh there.
 - **Safe-horizon grid:** H ∈ {20..100} (the goal is ≥14 steps away), γ ∈ {0.9..1.0}, three N values.
 
 ## VERIFY locations
