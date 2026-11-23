@@ -31,3 +31,6 @@ PROMPT.md
 # OS / run logs (keep logs on the servers)
 .DS_Store
 logs/
+
+# uv users: poetry.lock is canonical; an untracked uv.lock would mark every run "-dirty" in git.txt
+uv.lock
