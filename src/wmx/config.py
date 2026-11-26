@@ -151,6 +151,8 @@ class VectorConfig(EnvFields):
     holdout: int                  # transitions from other episodes for the held-out one-step error
     arch: str                     # ensemble | rssm | tdmpc2
     params: int                   # target parameter count; the width is the smallest reaching it (equal-params match)
+    params_match: str             # step: count only the parameters model.step uses (the imagination dynamics, reward
+                                  # and continue heads); total: every parameter (encoders, decoders, Q heads too)
     layers: int                   # ensemble MLP depth
     members: int                  # ensemble size
     stoch: int                    # rssm
@@ -170,7 +172,9 @@ class VectorConfig(EnvFields):
     max_std: float                # Gaussian actor max std
     bc_steps: int
     bc_lr: float
-    optimizer: str                # ac | plan (CEM if plan_temperature == 0, else MPPI)
+    bc_action_eps: float          # BC fits atanh(clamp(a, -1 + eps, 1 - eps)); saturated actions become finite outliers
+    probe_steps: int              # Adam steps of the shared obs probe (held-out error and delta, comparable across archs)
+    optimizer: str                # ac | plan (CEM if plan_temperature == 0, else MPPI) | bon (best-of-n sequences)
     mopo_lambda: float            # MOPO penalty r - lambda u(s, a); ensemble only, 0 = off
     ac_hidden: int
     H: int                        # imagination / planning horizon
@@ -183,7 +187,12 @@ class VectorConfig(EnvFields):
     critic_warmup: int
     ac_steps: int
     every: int
-    plan_iters: list[int]         # planner iterations, one row each (0 = pi0)
+    plan_iters: list[int]         # planner iterations, one row each (0 = pi0) when plan_axis = iters
+    plan_axis: str                # iters: rows = plan_iters; alpha: rows = plan_alphas at max(plan_iters) iterations
+    plan_alphas: list[float]      # executed first-step Gaussian = pi0 moved a fraction alpha toward the planner's
+    bon_pool: int                 # best-of-n: sequences sampled per start state (power of 2; n = 1, 2, ..., bon_pool)
+    bon_horizon: int              # best-of-n: length of each open-loop action sequence (real steps replayed)
+    bon_starts: int               # best-of-n: real start states (each with its own pool)
     plan_pop: int
     plan_elites: int
     plan_temperature: float
@@ -195,7 +204,8 @@ class VectorConfig(EnvFields):
         _check(self.env_checks() | {
             "task must be 'vector'": self.task == "vector",
             f"arch in {ARCHS}": self.arch in ARCHS,
-            "optimizer in ac/plan": self.optimizer in ("ac", "plan"),
+            "optimizer in ac/plan/bon": self.optimizer in ("ac", "plan", "bon"),
+            "bon_pool a power of 2": self.bon_pool > 0 and self.bon_pool & (self.bon_pool - 1) == 0,
             "mopo_lambda >= 0 and only for ensemble": self.mopo_lambda == 0 or (self.mopo_lambda > 0 and
                                                                                  self.arch == "ensemble"),
             "device in auto/cpu/mps/cuda": self.device in ("auto", "cpu", "mps", "cuda"),
@@ -206,10 +216,16 @@ class VectorConfig(EnvFields):
             "0 <= critic_warmup <= ac_steps": 0 <= self.critic_warmup <= self.ac_steps,
             "0 < plan_elites <= plan_pop, plan_iters >= 0": 0 < self.plan_elites <= self.plan_pop
             and all(i >= 0 for i in self.plan_iters) and self.plan_temperature >= 0,
+            "params_match in step/total": self.params_match in ("step", "total"),
+            "plan_axis in iters/alpha": self.plan_axis in ("iters", "alpha"),
+            "plan_iters ascending from 0": self.plan_iters[0] == 0 and self.plan_iters == sorted(self.plan_iters),
+            "plan_alphas ascending in [0, 1] from 0": self.plan_alphas[0] == 0 and self.plan_alphas ==
+            sorted(self.plan_alphas) and self.plan_alphas[-1] <= 1,
+            "0 < bc_action_eps < 0.5": 0 < self.bc_action_eps < 0.5,
             "positive sizes/steps": min(self.N, self.holdout, self.params, self.layers, self.members, self.stoch,
                                         self.classes, self.latent, self.num_q, self.wm_steps, self.batch, self.bc_steps,
                                         self.ac_hidden, self.H, self.ac_steps, self.every, self.eval_episodes,
-                                        self.imag_starts) > 0,
+                                        self.imag_starts, self.probe_steps, self.bon_horizon, self.bon_starts) > 0,
             "delta_quantiles in (0, 1]": len(self.delta_quantiles) > 0 and all(0 < q <= 1 for q in self.delta_quantiles),
         })
 
@@ -281,6 +297,8 @@ class IQLConfig(EnvFields):
     expectile: float
     beta: float                   # AWR inverse temperature
     pi_eps: float                 # actor smoothing (min std / uniform mix)
+    normalize_reward: bool        # IQL paper (MuJoCo): r * 1000 / (max - min episode return in the data)
+    eval_deterministic: bool      # IQL paper: evaluate the policy's mean (continuous) / mode (discrete) action
     eval_every: int
     eval_episodes: int
 

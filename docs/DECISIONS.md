@@ -243,3 +243,35 @@ VERIFY: `lr` (one value, and E4's per-h values). Check it with the debug sweeps.
 Changed semantics:
 - `wmx.exact.eps_obs` now uses the brief's definition, min(model rise, true drop). Previously it was the true drop
   given any model rise.
+
+## MuJoCo / vector-task fixes (audit, 2026-11-26)
+- **Parameter matching (`params_match: total`, default; `step` as a control).** `params_match: step` counts only what
+  `model.step` uses to generate imagined rollouts (`STEP_MODULES`: ensemble all; RSSM img_in/gru/prior/reward/cont; TD-MPC2 dyn/rew/term). Matching
+  total params gives TD-MPC2 ~10% dynamics (5 Q heads) and the RSSM ~35%, so total matching (the convention, and the
+  default) is checked against `configs/mujoco/arch_stepmatch.yaml` (RSSM and TD-MPC2 re-sized by step params): if the
+  architecture ranking holds under both, the matching choice does not drive it. Logged: `M` (the matched count),
+  `M_step`, `M_total`.
+- **Planning arms.** The proposal's planning test is Gao's best-of-n form, so that test uses the new best-of-n arm
+  (`optimizer: bon`, `configs/mujoco/bon.yaml`): from each start state, `bon_pool` open-loop sequences of `bon_horizon`
+  steps are sampled by running pi0 in the frozen model, scored by imagined return, and replayed in the real env from
+  the same start; the imagined-best of each block of n is selected, so d = sqrt(log n - (n - 1)/n) exactly (no
+  estimate). CEM keeps Arnav's iterations axis (`plan_axis: iters`, default) as a second planner. `plan_axis: alpha`
+  (16 iterations, executed Gaussian moved a fraction alpha from pi0 toward the plan) is available for finer d near 0,
+  but it blends toward one fixed plan rather than adding search, so it is not a test of the best-of-n form.
+- **Comparable one-step error and delta (`probe_steps`).** A shared obs probe (models/probe.py, MLP 2x256) is fitted
+  per run on the frozen model's deterministic one-step prediction (`model.predict`) -> normalized o_t. `holdout_error`
+  and `delta_q*` now come from it (same units for every arch); the old values are `holdout_error_native` and
+  `delta_native_q*`. Crafter (no probe) is unchanged.
+- **Diverged imagination (`utils.guard_step`).** A non-finite imagined state/reward, or |s| > `STATE_BOUND` (ensemble:
+  1e3 normalized units; RSSM and TD-MPC2 are bounded by construction), ends that rollout as a termination, in
+  training (`imagine`), planning (`plan_return`) and evaluation. Logged: `imag_diverged` (fraction of imagined
+  evaluation episodes ended this way).
+- **Resume within a run.** The actor-critic saves actor, critic, slow critic, optimizers, return scale, rows and RNG
+  states to `ac_state.pt` at every checkpoint and continues from there after a restart (removed on finish). Planning
+  runs resume at row granularity from metrics.csv. Shared with Crafter.
+- **BC on saturated actions (`bc_action_eps: 1e-3`).** BC fits atanh(clamp(a, +-(1 - eps))): an action at exactly +-1
+  maps to 3.8 instead of 7.25 (eps 1e-6), so a few clipped actions cannot dominate a min-std-0.05 fit. Logged:
+  `bc_saturated_frac`. SAC/IQL keep 1e-6.
+- **IQL as in the paper (`normalize_reward`, `eval_deterministic`).** MuJoCo rewards x 1000 / (max - min complete-
+  episode return in the budget); evaluation uses the mean (continuous) / mode (discrete) action. Crafter IQL keeps
+  raw rewards (`iql_crafter.yaml`). Logged: `reward_scale`.

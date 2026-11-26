@@ -130,6 +130,7 @@ class IQL(nn.Module):
         self.actor_args = (f, hidden, act_dim, pi_eps) if discrete else (f, hidden, act_dim, pi_eps, 1.0)
         self.actor = (DiscreteActor if discrete else GaussianActor)(*self.actor_args)
         self.expectile, self.beta, self.gamma, self.tau = expectile, beta, gamma, tau
+        self.reward_scale = 1.0   # run_iql sets 1000 / (max - min episode return) when normalize_reward
         self.opt = torch.optim.Adam([p for n, p in self.named_parameters() if not n.startswith("q_targ")], lr)
 
     def features(self, obs: torch.Tensor) -> torch.Tensor:
@@ -144,7 +145,7 @@ class IQL(nn.Module):
         with torch.no_grad():
             x2 = self.features(batch["obs"][:, 1])
             qt = self.qmin(self.q_targ, x.detach(), a_vec)
-            target = batch["reward"][:, 1] + self.gamma * batch["cont"][:, 1] * self.v(x2)[..., 0]
+            target = self.reward_scale * batch["reward"][:, 1] + self.gamma * batch["cont"][:, 1] * self.v(x2)[..., 0]
         v = self.v(x.detach())[..., 0]
         diff = qt - v
         v_loss = ((self.expectile - (diff < 0).float()).abs() * diff**2).mean()
@@ -158,5 +159,9 @@ class IQL(nn.Module):
         return {"v_loss": v_loss.item(), "q_loss": q_loss.item(), "pi_loss": pi_loss.item()}
 
     @torch.no_grad()
-    def act(self, obs: torch.Tensor) -> torch.Tensor:
-        return self.actor.to_env(self.actor(self.features(obs)).sample())
+    def act(self, obs: torch.Tensor, deterministic: bool = False) -> torch.Tensor:
+        """Env actions; deterministic: the mean (Gaussian, then tanh) or the mode (categorical), as in the IQL paper."""
+        d = self.actor(self.features(obs))
+        if not deterministic:
+            return self.actor.to_env(d.sample())
+        return self.actor.to_env(d.probs.argmax(-1) if isinstance(self.actor, DiscreteActor) else d.mean)

@@ -67,6 +67,30 @@ def n_params(model: torch.nn.Module) -> int:
     return sum(p.numel() for n, p in model.named_parameters() if not n.startswith(("q_targ.", "probe.")))
 
 
+def n_step_params(model: torch.nn.Module) -> int:
+    """Parameters model.step() uses (imagination dynamics, reward, continue): the capacity that generates the rollouts
+    the policy exploits. model.STEP_MODULES = top-level module names, or None for all (n_params)."""
+    mods = getattr(model, "STEP_MODULES", None)
+    if mods is None:
+        return n_params(model)
+    return sum(p.numel() for n, p in model.named_parameters() if n.split(".")[0] in mods)
+
+
+def guard_step(model, s: torch.Tensor, r: torch.Tensor,
+               c: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Imagined rows whose next state diverged (non-finite state or reward, or |s| > model.STATE_BOUND) are treated as
+    terminated: c = 0, r = 0, and s is reset to 0 so NaN/inf cannot propagate into later steps or into a loss.
+    Returns s, r, c and bad (B,) bool. Bounded models (STATE_BOUND None) only ever trip on non-finite values."""
+    bad = ~torch.isfinite(s).all(-1) | ~torch.isfinite(r)
+    bound = getattr(model, "STATE_BOUND", None)
+    if bound is not None:
+        bad = bad | (s.abs().amax(-1) > bound)
+    if bad.any():
+        z = torch.zeros((), dtype=s.dtype, device=s.device)
+        s, r, c = torch.where(bad[:, None], z, s), torch.where(bad, z, r), torch.where(bad, z, c)
+    return s, r, c, bad
+
+
 @contextmanager
 def file_lock(path: Path):
     """Exclusive lock on path.lock for the duration of the block; the OS releases it if the process dies."""

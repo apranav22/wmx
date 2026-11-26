@@ -1,0 +1,12 @@
+# Budget-sized first pass of arch.yaml (108 runs, which alone likely exceeds the 300 GPU-hour burst budget):
+# 2 envs x 3 archs x 2 N, large size, 1 seed = 12 runs. Results go to results/runs/mujoco/arch_pilot/; the world models
+# + pi0 are cached under the same keys arch.yaml and cem.yaml use, so those sweeps reuse them (no retraining).
+# Hopper adds termination, HalfCheetah has none.
+base: configs/mujoco/base.yaml
+results_dir: results/runs
+n_seeds: 1
+set: {params: 2000000}
+grid:
+  env_id,data_dir: [[HalfCheetah-v5, data/halfcheetah-medium], [Hopper-v5, data/hopper-medium]]
+  arch: [ensemble, rssm, tdmpc2]
+  N: [100000, 900000]

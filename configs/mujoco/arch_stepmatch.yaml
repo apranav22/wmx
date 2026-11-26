@@ -1,0 +1,12 @@
+# Control for the arch comparison: same cells as arch_pilot.yaml but sized by params_match: step (only the parameters
+# model.step uses), so the rollout-generating parts are equal instead of the totals. If the architecture ranking is the
+# same under both, the matching choice does not drive the result. The ensemble is identical under both (all its
+# parameters are step parameters), so only RSSM and TD-MPC2 are rerun: 2 envs x 2 archs x 2 N = 8 runs.
+base: configs/mujoco/base.yaml
+results_dir: results/runs
+n_seeds: 1
+set: {params: 2000000, params_match: step}
+grid:
+  env_id,data_dir: [[HalfCheetah-v5, data/halfcheetah-medium], [Hopper-v5, data/hopper-medium]]
+  arch: [rssm, tdmpc2]
+  N: [100000, 900000]

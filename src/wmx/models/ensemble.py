@@ -11,6 +11,9 @@ from wmx.models.rssm import mlp
 
 
 class Ensemble(nn.Module):
+    STEP_MODULES = None   # step() uses every parameter (params_match: step == total)
+    STATE_BOUND = 1e3     # normalized-obs units; beyond this an imagined state has diverged (utils.guard_step)
+
     def __init__(self, obs_dim: int, act_dim: int, hidden: int, layers: int, members: int, mean: torch.Tensor,
                  std: torch.Tensor):
         """mean, std: (O,) observation normalization stats of the training data."""
@@ -65,6 +68,10 @@ class Ensemble(nn.Module):
         k, rows = torch.randint(len(self.nets), (len(s),), device=s.device), torch.arange(len(s), device=s.device)
         y = mu[k, rows] + ls[k, rows].exp() * torch.randn_like(mu[0])
         return s + y[:, :-1], y[:, -1], torch.sigmoid(c[k, rows])
+
+    def predict(self, s: torch.Tensor, a_vec: torch.Tensor) -> torch.Tensor:
+        """Deterministic next state: s + ensemble-mean Δs (B, O)."""
+        return s + self(s, a_vec)[0].mean(0)[:, :-1]
 
     def uncertainty(self, s: torch.Tensor, a_vec: torch.Tensor) -> torch.Tensor:
         """MOPO u(s, a) = max_i ||sigma_i(s, a)||_2. (B,)"""
