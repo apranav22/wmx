@@ -13,8 +13,8 @@
 #SBATCH --requeue
 #SBATCH --output=results/slurm/%x-%A_%a.out
 set -uo pipefail
-source /scratch/$USER/wmx-venv/bin/activate
-cd /scratch/$USER/wmx
+source "${WMX_VENV:-/scratch/$USER/wmx-mujoco-venv}/bin/activate"
+cd "${WMX_DIR:-/scratch/$USER/wmx-mujoco}"
 CFG=$1 K=${K:-4}
 TOTAL=$(python scripts/sweep.py "$CFG" --list | wc -l)
 export OMP_NUM_THREADS=$(( 12 / K )) MKL_NUM_THREADS=$(( 12 / K ))
