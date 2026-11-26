@@ -8,9 +8,10 @@ W=/scratch/$USER/wmx V=/scratch/$USER/wmx-venv
 mkdir -p /scratch/$USER
 [[ -d $W ]] || git clone https://github.com/namesarnav/wmx.git "$W"
 cd "$W" && git pull --ff-only
+export UV_PYTHON_INSTALL_DIR=/scratch/$USER/.uv-python UV_NO_CACHE=1   # keep uv's Python and cache out of $HOME
 [[ -d $V ]] || uv venv --python 3.11 "$V"
 source "$V/bin/activate"
-uv pip install torch --index-url https://download.pytorch.org/whl/cu126
+uv pip install torch --index-url https://download.pytorch.org/whl/cu126   # CUDA build: ~6 GB venv, on /scratch
 uv pip install -e . pytest
 export MINARI_DATASETS_PATH=$W/data/minari HF_HOME=$W/data/hf
 python -m pytest -q -p no:cacheprovider tests/test_vector.py tests/test_sanity.py tests/test_tabular.py
