@@ -13,7 +13,7 @@ dependencies = [
   "gymnasium[mujoco]>=1.0",
   "pyyaml>=6.0",
   "crafter>=1.8",
-  "minari[hf]>=0.5",        # VERIFY: extra needed to download the Farama datasets
+  "minari[hf,hdf5]>=0.5",   # hf: download the Farama datasets; hdf5 (h5py): read them (verified on crunchy)
   "gym-pusht>=0.1",
   "transformers>=4.45",     # Qwen2.5 text world model
   "accelerate",
