@@ -19,7 +19,7 @@ py() { if [[ -n ${SIF:-} ]]; then ctr env/venv/bin/python "$@"; else poetry run 
 workers() {  # workers cpu|gpu
   if [[ -n ${WORKERS:-} ]]; then echo "$WORKERS"
   elif [[ $1 == gpu ]]; then local n; n=$(nvidia-smi -L 2>/dev/null | wc -l | tr -d ' '); echo $(( n > 0 ? n : 1 ))
-  else getconf _NPROCESSORS_ONLN; fi
+  else nproc; fi   # cores this job may use (nproc honours SLURM/cgroup limits; getconf counts the whole machine)
 }
 
 sweep() {  # sweep CONFIG cpu|gpu [sweep.py args...]   (resumable: finished runs are skipped)
