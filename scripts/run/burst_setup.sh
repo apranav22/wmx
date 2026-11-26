@@ -2,11 +2,12 @@
 # One-time wmx setup on NYU burst. Run on a CPU node (GPU instances die after 20 min idle):
 #   srun --account=csci_ga_3033_125-2026fa --partition=n2c48m24 --cpus-per-task=8 --time=02:00:00 --pty bash
 #   bash burst_setup.sh
-# Python 3.11 venv in /scratch/$USER/wmx-venv (uv, as for dreamer-venv), code in /scratch/$USER/wmx.
+# Python 3.11 venv in $WMX_VENV, code in $WMX_DIR: by default /scratch/$USER/wmx-mujoco(-venv), the mujoco-fixes
+# branch, kept apart from the Dreamer checkout in /scratch/$USER/wmx and its dreamer-venv.
 set -euo pipefail
-W=/scratch/$USER/wmx V=/scratch/$USER/wmx-venv
+W=${WMX_DIR:-/scratch/$USER/wmx-mujoco} V=${WMX_VENV:-/scratch/$USER/wmx-mujoco-venv}
 mkdir -p /scratch/$USER
-[[ -d $W ]] || git clone https://github.com/namesarnav/wmx.git "$W"
+[[ -d $W ]] || git clone -b mujoco-fixes https://github.com/apranav22/wmx.git "$W"
 cd "$W" && git pull --ff-only
 export UV_PYTHON_INSTALL_DIR=/scratch/$USER/.uv-python UV_NO_CACHE=1   # keep uv's Python and cache out of $HOME
 [[ -d $V ]] || uv venv --python 3.11 "$V"

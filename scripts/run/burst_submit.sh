@@ -2,8 +2,9 @@
 # Submit a sweep to NYU burst, K runs per A100 instance.   Usage: K=4 scripts/run/burst_submit.sh configs/mujoco/X.yaml
 # Progress: python scripts/sweep.py configs/mujoco/X.yaml --list | grep -c done      Logs: results/slurm/
 set -euo pipefail
-cd /scratch/$USER/wmx
-source /scratch/$USER/wmx-venv/bin/activate
+export WMX_DIR=${WMX_DIR:-/scratch/$USER/wmx-mujoco} WMX_VENV=${WMX_VENV:-/scratch/$USER/wmx-mujoco-venv}
+cd "$WMX_DIR"
+source "$WMX_VENV/bin/activate"
 CFG=$1 K=${K:-4}
 TOTAL=$(python scripts/sweep.py "$CFG" --list | wc -l)
 TODO=$(python scripts/sweep.py "$CFG" --list | grep -c todo || true)
