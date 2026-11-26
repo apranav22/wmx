@@ -1,0 +1,9 @@
+# Burst cost probe before spending the budget: one A100 instance, K=3 (all three archs at the large size, side by side).
+# Full world-model + BC training (cached under the same key arch.yaml uses, so arch.yaml reuses these models) but only
+# 20K actor-critic steps. Elapsed time (sacct -j JOB --format=Elapsed) x (300K / 20K for the AC part) = cost per run.
+base: configs/mujoco/base.yaml
+results_dir: results/runs
+n_seeds: 1
+set: {env_id: HalfCheetah-v5, data_dir: data/halfcheetah-medium, N: 100000, params: 2000000, ac_steps: 20000}
+grid:
+  arch: [ensemble, rssm, tdmpc2]

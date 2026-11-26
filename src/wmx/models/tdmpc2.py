@@ -25,6 +25,9 @@ def simnorm(x: torch.Tensor) -> torch.Tensor:
 
 
 class TDMPC2(nn.Module):
+    STEP_MODULES = ("dyn", "rew", "term")   # what step() uses; enc only filters, Q heads only train / plan
+    STATE_BOUND = None                      # SimNorm keeps z on a product of simplices
+
     def __init__(self, obs_dim: int, act_dim: int, hidden: int, latent: int, gamma: float, num_q: int):
         super().__init__()
         if latent % SIMNORM_GROUP:
@@ -105,6 +108,10 @@ class TDMPC2(nn.Module):
         """Deterministic latent step: z' = dyn(z, a), r = R(z, a), continue prob = 1 - sigmoid(term(z'))."""
         z = self.next(s, a_vec)
         return z, self.reward(s, a_vec), 1 - torch.sigmoid(self.term(z)[..., 0])
+
+    def predict(self, s: torch.Tensor, a_vec: torch.Tensor) -> torch.Tensor:
+        """Deterministic next latent dyn(z, a) (B, L)."""
+        return self.next(s, a_vec)
 
     def one_step_pred(self, batch: dict[str, torch.Tensor]) -> torch.Tensor:
         """probe(dyn(enc(o_{t-1}), a_{t-1})) in raw obs units, (B, T-1, O)."""
