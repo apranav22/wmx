@@ -112,6 +112,10 @@ def obs_target(obs: torch.Tensor) -> torch.Tensor:
 
 
 class WorldModel(nn.Module):
+    # what step() uses; encoder/post_net only filter, decoder only trains
+    STEP_MODULES = ("img_in", "gru", "prior_net", "reward_head", "cont_head")
+    STATE_BOUND = None   # h = GRU output in [-1, 1], z one-hot
+
     def __init__(self, dims: tuple[int, int, int], obs_shape: tuple[int, ...], act_dim: int, stoch: int, classes: int,
                  unimix: float, kl_free: float, kl_dyn: float, kl_rep: float):
         """dims = (deter, hidden, cnn depth) e.g. SIZES[size]; depth is unused for vector observations."""
@@ -225,6 +229,11 @@ class WorldModel(nn.Module):
         h, prior = self.img_step(s[:, :self.deter], s[:, self.deter:], a_vec)
         s = torch.cat([h, self.sample(prior)], -1)
         return s, self.reward(s), self.cont(s)
+
+    def predict(self, s: torch.Tensor, a_vec: torch.Tensor) -> torch.Tensor:
+        """Deterministic next state: [h', mode of the prior] (B, F)."""
+        h, prior = self.img_step(s[:, :self.deter], s[:, self.deter:], a_vec)
+        return torch.cat([h, F.one_hot(prior.argmax(-1), self.classes).flatten(-2).to(h.dtype)], -1)
 
     def one_step_pred(self, batch: dict[str, torch.Tensor]) -> torch.Tensor:
         """Vector obs only: prediction of obs_t (t >= 1) from the filtered state at t-1 and a_{t-1}, using the prior
