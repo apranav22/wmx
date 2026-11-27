@@ -1,0 +1,9 @@
+# Bench re-run with dense early checkpoints (docs/LOG.md, 2026-11-27): same cells as bench.yaml, so it loads the bench's
+# cached world models and pi0 (no retraining) and only redoes the 20K-step actor-critic phase, now also checkpointed at
+# steps 25-3200. Question: does true return rise and peak before collapsing? One A100 instance, K=3, ~1-2 GPU-hours.
+base: configs/mujoco/base.yaml
+results_dir: results/runs
+n_seeds: 1
+set: {env_id: HalfCheetah-v5, data_dir: data/halfcheetah-medium, N: 100000, params: 2000000, ac_steps: 20000}
+grid:
+  arch: [ensemble, rssm, tdmpc2]
