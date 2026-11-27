@@ -82,3 +82,20 @@ Next (CPU, before any more GPU time):
 1. Retrain only pi0 (frozen world model) for longer, e.g. 100K steps: does its spread shrink and its sampled return
    approach the data? If yes, raise `bc_steps`; if not, capping pi0's spread changes the reference policy (Arnav's call).
 2. Reset the RSSM's memory every 16 steps in pi0's real-env evaluation: if its return jumps, train BC on longer windows.
+
+## 2026-11-26: pi0 BC-length test (`scripts/diag_bc.py`)
+
+Next step 1 above, as a script: trains a fresh pi0 on a bench run's cached, frozen world model with the run's exact
+BC objective, and reports spread, train / held-out BC loss, and real return (sampled and mean action) at 20K, 50K and
+100K steps. Writes nothing to the run or the model cache. Result: pending (Pranav running it).
+
+## Open TODO
+
+- [ ] **RSSM memory-reset test** (pi0 diagnostic, next step 2). RSSM's pi0 scores -484 with mean actions while the
+  ensemble's scores 9,430. Hypothesis: BC trains on 16-step windows whose RSSM memory starts from a reset, but in the
+  real env the RSSM filters for 1,000 steps, so pi0 sees memory states it never trained on. Test: in pi0's real-env
+  evaluation, reset the RSSM state every `seq_len` (16) steps; if the return jumps, train BC (and the probe / actor
+  start states) on longer windows. Not yet written.
+- [ ] Denser early checkpoints (log-spaced) before any further GPU run; maybe a lower actor learning rate.
+- [ ] Arnav's sign-off on the three design decisions (sizing control, best-of-n for the planning claim, shared probe +
+  a sentence in the proposal on how delta is measured), then the PR.
