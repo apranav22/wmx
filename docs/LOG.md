@@ -80,7 +80,9 @@ Reading:
 
 Next (CPU, before any more GPU time):
 1. Retrain only pi0 (frozen world model) for longer, e.g. 100K steps: does its spread shrink and its sampled return
-   approach the data? If yes, raise `bc_steps`; if not, capping pi0's spread changes the reference policy (Arnav's call).
+   approach the data? If yes, raise `bc_steps`; if not, capping pi0's spread changes the reference policy: Pranav's
+   decision (he owns the MuJoCo experiment); tell Arnav, since Crafter uses the same pi0 recipe and d* is compared
+   across tasks.
 2. Reset the RSSM's memory every 16 steps in pi0's real-env evaluation: if its return jumps, train BC on longer windows.
 
 ## 2026-11-26: pi0 BC-length test (`scripts/diag_bc.py`)
@@ -89,6 +91,16 @@ Next step 1 above, as a script: trains a fresh pi0 on a bench run's cached, froz
 BC objective, and reports spread, train / held-out BC loss, and real return (sampled and mean action) at 20K, 50K and
 100K steps. Writes nothing to the run or the model cache. Result: pending (Pranav running it).
 
+## 2026-11-27: dense early checkpoints (`early_checkpoints`)
+
+The bench's true return had collapsed by the first checkpoint (step 5,000, d 37-208), so any peak was skipped. New
+config field `early_checkpoints` (vector tasks): extra actor-critic checkpoints before the regular `every` spacing.
+Default `[25, 50, 100, 200, 400, 800, 1600, 3200]`, then every 5,000 as before; resume handles them like any other
+checkpoint. Crafter is unchanged. Cost: 8 more evaluations per run (10 real episodes + 64 imagined each).
+
+Ownership: Pranav owns the MuJoCo experiment, so its design choices (pi0 recipe, checkpoints, sizing) are his; Arnav
+is informed of anything that changes cross-task comparisons.
+
 ## Open TODO
 
 - [ ] **RSSM memory-reset test** (pi0 diagnostic, next step 2). RSSM's pi0 scores -484 with mean actions while the
@@ -96,6 +108,7 @@ BC objective, and reports spread, train / held-out BC loss, and real return (sam
   real env the RSSM filters for 1,000 steps, so pi0 sees memory states it never trained on. Test: in pi0's real-env
   evaluation, reset the RSSM state every `seq_len` (16) steps; if the return jumps, train BC (and the probe / actor
   start states) on longer windows. Not yet written.
-- [ ] Denser early checkpoints (log-spaced) before any further GPU run; maybe a lower actor learning rate.
-- [ ] Arnav's sign-off on the three design decisions (sizing control, best-of-n for the planning claim, shared probe +
-  a sentence in the proposal on how delta is measured), then the PR.
+- [x] Denser early checkpoints: `early_checkpoints` (2026-11-27).
+- [ ] Maybe a lower actor learning rate, decided after a run with the early checkpoints.
+- [ ] Tell Arnav the three design decisions (sizing control, best-of-n for the planning claim, shared probe + a
+  sentence in the proposal on how delta is measured), then the PR.
