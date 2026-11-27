@@ -199,6 +199,7 @@ def run_ac(cfg, run_dir: Path, model, pi0: Actor, sampler: SequenceSampler, obs0
     ac = ImaginationAC(model, pi, hidden, cfg.gamma, cfg.lam, cfg.entropy, cfg.actor_lr, cfg.critic_lr, cfg.slow_decay,
                        cfg.grad_clip, mopo)
     rows, logs, start = [], {}, 0
+    early = set(getattr(cfg, "early_checkpoints", ()))   # vector tasks; Crafter has none
     if (run_dir / STATE_FILE).exists():
         st = torch.load(run_dir / STATE_FILE, map_location=device, weights_only=False)
         pi.load_state_dict(st["pi"])
@@ -207,7 +208,7 @@ def run_ac(cfg, run_dir: Path, model, pi0: Actor, sampler: SequenceSampler, obs0
         rows, logs, start = st["rows"], st["logs"], st["step"]
         print(f"resumed at step {start} ({len(rows)} checkpoints)", flush=True)
     for step in range(start, cfg.ac_steps + 1):
-        if (step % cfg.every == 0 or step == cfg.ac_steps) and not (rows and rows[-1]["step"] == step):
+        if (step % cfg.every == 0 or step == cfg.ac_steps or step in early) and not (rows and rows[-1]["step"] == step):
             rows.append(checkpoint(cfg, step, model, pi, pi0, obs0, make_env, rng, device, info | logs, probe))
             pd.DataFrame(rows).to_csv(run_dir / "metrics.csv", index=False)
             print(f"step {step}", {k: rows[-1][k] for k in ("imagined_return", "true_return", "d_imag", "d_real")},

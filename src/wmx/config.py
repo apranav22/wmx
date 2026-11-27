@@ -187,6 +187,7 @@ class VectorConfig(EnvFields):
     critic_warmup: int
     ac_steps: int
     every: int
+    early_checkpoints: list[int]  # extra checkpoint steps before the first `every` (the true-return peak can be there)
     plan_iters: list[int]         # planner iterations, one row each (0 = pi0) when plan_axis = iters
     plan_axis: str                # iters: rows = plan_iters; alpha: rows = plan_alphas at max(plan_iters) iterations
     plan_alphas: list[float]      # executed first-step Gaussian = pi0 moved a fraction alpha toward the planner's
@@ -217,6 +218,8 @@ class VectorConfig(EnvFields):
             "0 < plan_elites <= plan_pop, plan_iters >= 0": 0 < self.plan_elites <= self.plan_pop
             and all(i >= 0 for i in self.plan_iters) and self.plan_temperature >= 0,
             "params_match in step/total": self.params_match in ("step", "total"),
+            "early_checkpoints ascending, >= 0": self.early_checkpoints == sorted(set(self.early_checkpoints))
+            and all(s >= 0 for s in self.early_checkpoints),
             "plan_axis in iters/alpha": self.plan_axis in ("iters", "alpha"),
             "plan_iters ascending from 0": self.plan_iters[0] == 0 and self.plan_iters == sorted(self.plan_iters),
             "plan_alphas ascending in [0, 1] from 0": self.plan_alphas[0] == 0 and self.plan_alphas ==

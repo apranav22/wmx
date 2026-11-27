@@ -281,3 +281,15 @@ def test_open_loop_replay_is_deterministic():
         o = env.reset()
         out.append((o, sum(env.step(a)[1] for a in acts)))
     assert np.array_equal(out[0][0], out[1][0]) and out[0][1] == out[1][1]
+
+
+def test_early_checkpoints(tmp_path):
+    from wmx.train.vector import run
+    fake_dataset(tmp_path / "data")
+    cfg = make_config({**load_config("configs/mujoco/base.yaml").__dict__, "env_id": "Pendulum-v1",
+                       "episode_length": 10, "data_dir": str(tmp_path / "data"), "model_cache_dir": str(tmp_path / "m"),
+                       "device": "cpu", "N": 120, "holdout": 60, "arch": "ensemble", "params": 3000, "layers": 2,
+                       "members": 2, "wm_steps": 2, "batch": 2, "seq_len": 4, "bc_steps": 2, "ac_hidden": 16, "H": 3,
+                       "critic_warmup": 1, "ac_steps": 8, "every": 4, "early_checkpoints": [1, 2],
+                       "eval_episodes": 2, "imag_starts": 2, "probe_steps": 2})
+    assert list(run(cfg, tmp_path / "run").step) == [0, 1, 2, 4, 8]
