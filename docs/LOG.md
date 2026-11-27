@@ -101,6 +101,13 @@ checkpoint. Crafter is unchanged. Cost: 8 more evaluations per run (10 real epis
 Ownership: Pranav owns the MuJoCo experiment, so its design choices (pi0 recipe, checkpoints, sizing) are his; Arnav
 is informed of anything that changes cross-task comparisons.
 
+## 2026-11-27: overnight bench re-run with early checkpoints (`configs/mujoco/bench_early.yaml`)
+
+Same cells as the bench (same cache keys, so the cached world models and pi0 load; only the 20K-step actor-critic
+phase reruns), with the new early checkpoints. Question: does true return rise and peak before it collapses? Caveat:
+pi0 is still the noisy one (sampled actions score 927 vs 9,430 for its mean on the ensemble), so an early rise could
+partly be the policy shedding pi0's noise rather than a genuine gain. Result: pending.
+
 ## Open TODO
 
 - [ ] **RSSM memory-reset test** (pi0 diagnostic, next step 2). RSSM's pi0 scores -484 with mean actions while the
