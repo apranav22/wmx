@@ -11,7 +11,8 @@ cache; the cached pi0 is untouched.
 Reading it: if the sampled return climbs toward the data's (the `data` line of diag_pi0.py, 11,620 on HalfCheetah
 medium) while the held-out loss keeps falling, pi0 was undertrained: raise bc_steps. If the spread stays ~0.5 and the
 sampled return stays far below the mean-action return, longer BC doesn't help, and narrowing pi0 becomes a change to
-the reference policy (a decision for Arnav).
+the reference policy (Pranav's decision; tell Arnav, since Crafter uses the same pi0 recipe and d* is compared across
+tasks).
 """
 import argparse
 import os
