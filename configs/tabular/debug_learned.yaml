@@ -1,0 +1,7 @@
+base: configs/tabular/base.yaml
+results_dir: results/runs
+n_seeds: 2
+set: {steps: 300, every: 10, reward_model: learned, term_model: learned}
+grid:
+  N: [500, 5000]
+  condition: [oracle, fixed, learned]
