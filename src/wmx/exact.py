@@ -2,8 +2,22 @@
 is differentiable for exact policy gradient. Terminal states are absorbing with value 0; returns are gamma-discounted.
 
   J(pi)  = mu0 . V,  V = (I - gamma P_pi)^-1 r_pi                 (rows of terminal states zeroed)
-  n(s)   = sum_t gamma^t P(s_t = s): solve (I - gamma P_pi)^T n = mu0, terminal states masked
+  n(s)   = sum_{t<H} gamma^t P(s_t = s, not terminated before t): (I - gamma P_pi)^T n = mu0 for H = None, else the
+           truncated sum; terminal states masked. rho(s, a) = n(s) pi(a|s) (state-action occupancy).
   d      = sqrt( sum_s n(s) KL(pi(.|s) || pi0(.|s)) )             (RL; visits under the true or the learned model)
+
+Trajectory KL (docs/METRICS.md "Exact tabular"). Stopped process in a model M: s_0 ~ mu0; at each t the episode stops
+if s_t is terminal, or t = H (time limit), or, independently of everything, w.p. 1 - gamma_KL (geometric stopping;
+gamma_KL = 1 means none); otherwise a_t ~ pi(.|s_t), s_{t+1} ~ T(.|s_t, a_t). Both trajectory laws use the same M, so
+the dynamics cancel and KL(P_pi || P_pi0) = E_pi sum_{t<tau} KL(pi||pi0)(s_t) = sum_s n(s) KL(s) with n computed with
+gamma_KL and H. gamma_KL = 1, H = None is the undiscounted KL (needs sure termination); gamma_KL < 1 is the discounted
+occupancy-weighted policy KL. d_true uses M = true dynamics, d_model uses M = learned dynamics.
+
+Return gap (simulation lemma, exact, M_hat learned, M true): J_hat - J = sum_s m(s) e(s), m = mu0 (I - gamma P_pi)^-1
+under M (terminal entries count arrivals), and the signed Bellman-model error e = T_hat^pi V_hat - T^pi V_hat splits as
+  reward      live(s) (r_hat_pi - r_pi)(s)
+  transition  live(s) gamma ((P_hat_pi - P_pi) V_hat)(s)
+  termination (live_hat(s) - live(s)) (r_hat_pi + gamma P_hat_pi V_hat)(s)      (model and truth disagree on terminal)
   d_BoK  = sqrt( log K - (K - 1)/K )                              (best-of-K, analytic; an upper bound when scores tie)
   B(h,d) = h - h / (1 + (h - 1) delta),  h = 1/(1 - gamma)        (coupling bound on |J_T - J_T_hat|, rewards in [0, 1])
 """
@@ -33,22 +47,73 @@ def dirichlet_model(data: tuple[np.ndarray, ...], S: int, A: int, a0: float) -> 
     return (n + a0 / S) / (n.sum(-1, keepdims=True) + a0)
 
 
-def _system(pi: torch.Tensor, M: Model, gamma: float) -> tuple[torch.Tensor, torch.Tensor]:
+def policy_mdp(pi: torch.Tensor, M: Model) -> tuple[torch.Tensor, torch.Tensor]:
+    """P_pi (S, S) and r_pi (S,) of pi (S, A) in M; rows of terminal states are zeroed (absorbing, value 0)."""
     live = (~M.term).to(DT)
-    P = torch.einsum("sa,sat->st", pi, M.T) * live[:, None]
-    return torch.eye(len(live), dtype=DT) - gamma * P, live
+    return torch.einsum("sa,sat->st", pi, M.T) * live[:, None], (pi * M.R).sum(-1) * live
+
+
+def values(pi: torch.Tensor, M: Model, gamma: float) -> torch.Tensor:
+    """V (S,) = (I - gamma P_pi)^-1 r_pi (0 at terminal states). gamma = 1 needs pi to terminate surely."""
+    P, r = policy_mdp(pi, M)
+    return torch.linalg.solve(torch.eye(len(r), dtype=DT) - gamma * P, r)
 
 
 def value(pi: torch.Tensor, M: Model, gamma: float) -> torch.Tensor:
     """Exact discounted return of pi (S, A) in M from mu0 (scalar, differentiable in pi)."""
-    A, live = _system(pi, M, gamma)
-    return M.mu0 @ torch.linalg.solve(A, (pi * M.R).sum(-1) * live)
+    return M.mu0 @ values(pi, M, gamma)
 
 
-def visits(pi: torch.Tensor, M: Model, gamma: float) -> torch.Tensor:
-    """Expected discounted visit counts (S,) of non-terminal states. gamma = 1 needs pi to terminate surely."""
-    A, live = _system(pi, M, gamma)
-    return torch.linalg.solve(A.T, M.mu0) * live
+def arrivals(pi: torch.Tensor, M: Model, gamma: float, H: int | None = None) -> torch.Tensor:
+    """m(s) = sum_{t<H} gamma^t P(s_t = s, no terminal before t) (S,); terminal entries count arrivals."""
+    P, _ = policy_mdp(pi, M)
+    if H is None:
+        return torch.linalg.solve((torch.eye(len(P), dtype=DT) - gamma * P).T, M.mu0)
+    mu, m = M.mu0, torch.zeros_like(M.mu0)
+    for t in range(H):
+        m, mu = m + gamma**t * mu, mu @ P
+    return m
+
+
+def visits(pi: torch.Tensor, M: Model, gamma: float, H: int | None = None) -> torch.Tensor:
+    """Expected discounted visit counts n (S,) of non-terminal states, over t < H (H = None: all t).
+    gamma = 1 with H = None needs pi to terminate surely."""
+    return arrivals(pi, M, gamma, H) * (~M.term).to(DT)
+
+
+def occupancy(pi: torch.Tensor, M: Model, gamma: float, H: int | None = None) -> torch.Tensor:
+    """State-action occupancy rho(s, a) = n(s) pi(a|s) (S, A). Its sum is E[sum_{t<tau} gamma^t], the expected discounted
+    number of decisions: 1/(1 - gamma) only if pi never terminates (H = None). Divide by the sum for a distribution."""
+    return visits(pi, M, gamma, H)[:, None] * pi
+
+
+def tv(M_hat: Model, M: Model) -> torch.Tensor:
+    """TV(T_hat(.|s, a), T(.|s, a)) (S, A)."""
+    return 0.5 * (M_hat.T - M.T).abs().sum(-1)
+
+
+def gap_terms(pi: torch.Tensor, M_hat: Model, M: Model, gamma: float) -> dict[str, float]:
+    """Exact decomposition of J_hat - J (module docstring): gap_reward + gap_transition + gap_termination = J_hat - J.
+    bellman_abs = sum_s m(s) |e(s)| >= |J_hat - J| (equality iff the signed errors do not cancel)."""
+    live, live_h = (~M.term).to(DT), (~M_hat.term).to(DT)
+    Pu, Pu_h = (torch.einsum("sa,sat->st", pi, x.T) for x in (M, M_hat))
+    ru, ru_h = ((pi * x.R).sum(-1) for x in (M, M_hat))
+    Vh, m = values(pi, M_hat, gamma), arrivals(pi, M, gamma)
+    parts = dict(reward=live * (ru_h - ru), transition=live * gamma * ((Pu_h - Pu) @ Vh),
+                 termination=(live_h - live) * (ru_h + gamma * Pu_h @ Vh))
+    e = sum(parts.values())
+    return {f"gap_{k}": float(m @ v) for k, v in parts.items()} | dict(bellman_abs=float(m @ e.abs()))
+
+
+def optimal_policy(M: Model, gamma: float, tol: float = 1e-12) -> torch.Tensor:
+    """Greedy optimal policy (S, A), one-hot, by value iteration in M (gamma < 1). Ceiling = value(it, M, gamma)."""
+    live, V = (~M.term).to(DT), torch.zeros(len(M.mu0), dtype=DT)
+    while True:
+        Q = M.R + gamma * M.T @ V
+        V_new = live * Q.max(1).values
+        if (V_new - V).abs().max() < tol:
+            return torch.eye(M.R.shape[1], dtype=DT)[Q.argmax(1)]
+        V = V_new
 
 
 def kl_d(pi: torch.Tensor, pi0: torch.Tensor, n: torch.Tensor) -> float:
@@ -115,7 +180,7 @@ def bok_d(K: float) -> float:
 
 def tv_max(M_hat: Model, M: Model) -> float:
     """delta_max = max over non-terminal (s, a) of TV(T_hat(.|s, a), T(.|s, a))."""
-    return float((0.5 * (M_hat.T - M.T).abs().sum(-1))[~M.term].max())
+    return float(tv(M_hat, M)[~M.term].max())
 
 
 def B_bound(h: float, delta: float) -> float:

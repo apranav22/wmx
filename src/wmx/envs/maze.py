@@ -92,7 +92,8 @@ def value_iteration(m: Maze, gamma: float, allowed: np.ndarray | None = None, to
 
 
 def collect(m: Maze, pi0: np.ndarray, N: int, episode_len: int, rng: np.random.Generator) -> tuple[np.ndarray, ...]:
-    """N real transitions (s, a, s') of pi0 (S, A) from mu0; reset on a terminal or after episode_len steps."""
+    """N real transitions (s, a, r, s', done) of pi0 (S, A) from mu0, r = r_next(s') - step_cost, done = s' terminal;
+    reset on a terminal or after episode_len steps."""
     cp, cT, c0 = np.cumsum(pi0, -1), np.cumsum(m.T, -1), np.cumsum(m.mu0)
     draw = lambda cum: min(int(np.searchsorted(cum, rng.random(), side="right")), len(cum) - 1)
     out = np.empty((3, N), dtype=np.int64)
@@ -103,7 +104,8 @@ def collect(m: Maze, pi0: np.ndarray, N: int, episode_len: int, rng: np.random.G
         out[:, i] = s, a, s2
         t += 1
         s, t = (draw(c0), 0) if m.term[s2] or t >= episode_len else (s2, t)
-    return tuple(out)
+    s, a, s2 = out
+    return s, a, m.r_next[s2] - m.step_cost, s2, m.term[s2]
 
 
 def greedy_route(m: Maze, pi: np.ndarray) -> str:

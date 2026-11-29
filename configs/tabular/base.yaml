@@ -1,0 +1,29 @@
+# Phase 0: exact tabular pipeline (task: tabular, src/wmx/train/tabular.py, docs/METRICS.md "Exact tabular").
+# Sweep files (debug.yaml, controls.yaml) set exp, seed and their grid fields.
+task: tabular
+exp: base
+seed: 0
+env_seed: null          # null = spawned from seed (only random maps use it)
+data_seed: null         # null = spawned from seed
+model_seed: null        # null = spawned from seed (unused by the Dirichlet model)
+opt_seed: null          # null = spawned from seed
+map: configs/presentation/maps/two_route.txt
+slip: 0.2               # TODO(Arnav): decide  (P(perpendicular move); 0.6666666666666666 = FrozenLake)
+step_cost: 0.0          # TODO(Arnav): decide
+gamma: 0.95             # TODO(Arnav): decide  (return discount; effective horizon h = 1/(1 - gamma))
+condition: learned      # oracle | fixed | learned (set by the sweep)
+N: 2000
+data_episode_len: 100   # TODO(Arnav): decide
+behavior_route: a       # TODO(Arnav): decide  (a | b | all)
+behavior_eps: 0.1       # TODO(Arnav): decide
+reference: behavior     # TODO(Arnav): decide  (pi0 = behavior: the data policy | bc: behaviour cloning of the data)
+pi0_eps: 0.01           # TODO(Arnav): decide  (bc only)
+a0: 1.0                 # TODO(Arnav): decide  (Dirichlet prior strength)
+reward_model: known     # TODO(Arnav): decide  (known: reward of the entered cell given | learned: empirical mean)
+reward_prior: 0.0       # TODO(Arnav): decide  (learned reward of unseen (s, a))
+term_model: known       # TODO(Arnav): decide  (known: terminal cells given | learned: cells observed with done)
+kl_gamma: 0.95          # TODO(Arnav): decide  (trajectory-KL geometric stopping; 1 = undiscounted, then set kl_H)
+kl_H: null              # TODO(Arnav): decide  (trajectory-KL time limit; null = none)
+lr: 20.0                # VERIFY: check with the debug sweep that the learned-model true return peaks then falls
+steps: 3000
+every: 30

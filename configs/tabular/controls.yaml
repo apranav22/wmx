@@ -1,0 +1,7 @@
+# Phase 0: oracle / fixed-policy / learned-model conditions across N.
+base: configs/tabular/base.yaml
+results_dir: results/runs
+n_seeds: 20             # TODO(Arnav): decide
+grid:
+  N: [300, 1000, 3000, 10000, 30000, 100000]   # TODO(Arnav): decide
+  condition: [oracle, fixed, learned]

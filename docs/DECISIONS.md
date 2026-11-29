@@ -181,3 +181,25 @@ Implementation choices (agreed before building):
 - **B check:** a violation is logged (`bound_ok`) and printed as a WARNING, not raised. The unit test asserts it.
 - **Seed weighting:** E1 bins checkpoints by d, averages within a bin per seed, then across seeds (bootstrap CI over
   seeds). E3–E5 average one value per seed.
+
+## Phase 0: exact tabular pipeline (`configs/tabular/`, docs/AUDIT.md)
+Open decisions, each a `TODO(Arnav)` in `configs/tabular/base.yaml`:
+- environment: `slip`, `step_cost`, `gamma`;
+- data: `data_episode_len`, `behavior_route`, `behavior_eps`;
+- reference: `reference` (fixed behaviour policy or behaviour cloning) and `pi0_eps`;
+- model: `a0`, `reward_model`, `reward_prior`, `term_model`;
+- KL convention: `kl_gamma`, `kl_H`;
+- sweep: `n_seeds` and the N grid of `controls.yaml`.
+
+`lr` is a VERIFY: check it with the debug sweep.
+
+Implementation choices:
+- Seeds: env / data / model / opt are children of `SeedSequence(seed)` unless set explicitly. The Dirichlet model and
+  exact PG are deterministic, so only the data seed changes results today.
+- The data policy is built on the true maze. It is part of the environment, not of training.
+- With `known` reward or termination, the model receives the reward / terminal flag of the cell entered. That is
+  true-environment information, by assumption. `learned` removes it (tested in `tests/test_exact.py`).
+- In `learned` termination mode, terminal cells never seen in the data are non-terminal in the model, and their rows
+  are the Dirichlet prior.
+- The oracle optimises in the true model, so its "imagined" quantities are evaluated in the true model.
+- μ₀ is known (the start cell).

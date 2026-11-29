@@ -336,9 +336,58 @@ class SokobanConfig:
         })
 
 
-Config = FrozenLakeConfig | CrafterConfig | VectorConfig | SACConfig | PPOConfig | IQLConfig | SokobanConfig
+@dataclass(frozen=True)
+class TabularConfig:
+    """Phase 0: exact tabular pipeline on the maze family (src/wmx/train/tabular.py, docs/METRICS.md 'Exact tabular')."""
+    task: str                     # "tabular"
+    exp: str
+    seed: int                     # base seed; env/data/model/opt seeds are spawned from it unless set explicitly
+    env_seed: int | None          # random maps ('random:RxC') only
+    data_seed: int | None
+    model_seed: int | None        # unused by the deterministic Dirichlet model; logged for sampled/neural models
+    opt_seed: int | None          # exact PG is deterministic; seeded anyway
+    map: str                      # map file, 'random:RxC' (seeded by env_seed) or 'random:RxC:SEED'
+    slip: float
+    step_cost: float
+    gamma: float                  # return discount, < 1
+    condition: str                # oracle (optimise in the true model) | fixed (pi0 only) | learned
+    N: int                        # offline transitions
+    data_episode_len: int
+    behavior_route: str           # data policy: optimal policy restricted to route a | b | all
+    behavior_eps: float           # data policy = (1 - eps) pi_route + eps uniform
+    reference: str                # pi0: behavior (the data policy itself) | bc (behaviour cloning of the data)
+    pi0_eps: float                # bc only: pi0 = (1 - eps) counts + eps uniform
+    a0: float                     # Dirichlet prior strength of T_hat
+    reward_model: str             # known (reward of the entered cell is given) | learned (empirical mean per (s, a))
+    reward_prior: float           # learned reward of unseen (s, a)
+    term_model: str               # known (terminal cells given) | learned (cells observed with done)
+    kl_gamma: float               # trajectory-KL geometric stopping (1 = none)
+    kl_H: int | None              # trajectory-KL time limit (None = none; needed when kl_gamma = 1)
+    lr: float
+    steps: int
+    every: int
+
+    def __post_init__(self) -> None:
+        _check({
+            "task must be 'tabular'": self.task == "tabular",
+            "condition in oracle/fixed/learned": self.condition in ("oracle", "fixed", "learned"),
+            "reference in behavior/bc": self.reference in ("behavior", "bc"),
+            "reward_model, term_model in known/learned": {self.reward_model, self.term_model} <= {"known", "learned"},
+            "behavior_route in a/b/all": self.behavior_route in ("a", "b", "all"),
+            "0 < gamma < 1": 0 < self.gamma < 1,
+            "0 < behavior_eps <= 1, 0 < pi0_eps <= 1": 0 < self.behavior_eps <= 1 and 0 < self.pi0_eps <= 1,
+            "0 <= slip <= 1, a0 > 0": 0 <= self.slip <= 1 and self.a0 > 0,
+            "0 < kl_gamma <= 1; kl_gamma = 1 needs kl_H": 0 < self.kl_gamma <= 1
+            and (self.kl_gamma < 1 or self.kl_H is not None),
+            "N, data_episode_len, lr, steps, every > 0 (kl_H > 0 if set)": min(
+                self.N, self.data_episode_len, self.lr, self.steps, self.every, self.kl_H or 1) > 0,
+        })
+
+
+Config = (FrozenLakeConfig | CrafterConfig | VectorConfig | SACConfig | PPOConfig | IQLConfig | SokobanConfig
+          | TabularConfig)
 CONFIGS = {"frozenlake": FrozenLakeConfig, "crafter": CrafterConfig, "vector": VectorConfig, "sac": SACConfig,
-           "ppo": PPOConfig, "iql": IQLConfig, "sokoban": SokobanConfig}
+           "ppo": PPOConfig, "iql": IQLConfig, "sokoban": SokobanConfig, "tabular": TabularConfig}
 
 
 def make_config(d: dict) -> Config:

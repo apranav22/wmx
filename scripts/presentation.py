@@ -67,7 +67,8 @@ def build(c: dict):
     rng = np.random.default_rng(c["seed"])
     T_hat = m.T
     if not c["true_model"]:
-        T_hat = dirichlet_model(collect(m, pi0, c["N"], c["data_episode_len"], rng), len(m.mu0), m.T.shape[1], c["a0"])
+        s, a, _, s2, _ = collect(m, pi0, c["N"], c["data_episode_len"], rng)
+        T_hat = dirichlet_model((s, a, s2), len(m.mu0), m.T.shape[1], c["a0"])
         T_hat[m.term] = m.T[m.term]            # terminal cells are known and absorbing
     return m, model_of(m, m.T), model_of(m, T_hat), torch.as_tensor(pi0, dtype=DT), rng
 

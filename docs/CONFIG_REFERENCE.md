@@ -119,3 +119,21 @@ All fields are open decisions except `smooth_window` and `n_boot`. See docs/DECI
 | eps | safe-horizon tolerances | 0.01, 0.05, 0.1 **OD** |
 | disagreement_kappa | disagreement onset threshold | 0.5 **OD** |
 | n_boot | bootstrap resamples | 1000 |
+
+## Exact tabular, Phase 0 (`task: tabular`, configs/tabular/base.yaml)
+| Field | Meaning | Default |
+|---|---|---|
+| `seed` | base seed; the four seeds below are spawned from it when null | set by sweep |
+| `env_seed`, `data_seed`, `model_seed`, `opt_seed` | explicit seeds (null = spawned) | null |
+| `map` | map file, `random:RxC` (uses `env_seed`) or `random:RxC:SEED` | two_route.txt |
+| `slip`, `step_cost` | P(perpendicular move); per-step cost | 0.2, 0 (OD) |
+| `gamma` | return discount (< 1) | 0.95 (OD) |
+| `condition` | `oracle` / `fixed` / `learned` | set by sweep |
+| `N`, `data_episode_len` | offline transitions; reset interval | 2000, 100 (OD) |
+| `behavior_route`, `behavior_eps` | data policy: route-restricted optimum + ε uniform | a, 0.1 (OD) |
+| `reference`, `pi0_eps` | π₀ = `behavior` or `bc` (smoothing `pi0_eps`) | behavior, 0.01 (OD) |
+| `a0` | Dirichlet prior strength of T̂ | 1.0 (OD) |
+| `reward_model`, `reward_prior` | `known` / `learned`; reward of unseen (s,a) | known, 0 (OD) |
+| `term_model` | `known` / `learned` | known (OD) |
+| `kl_gamma`, `kl_H` | trajectory-KL stopping (docs/METRICS.md) | 0.95, null (OD) |
+| `lr`, `steps`, `every` | exact-PG step size (VERIFY), steps, checkpoint interval | 20, 3000, 30 |

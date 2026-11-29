@@ -138,3 +138,35 @@ or `steps` in `base.yaml`; if it is noisy, lower `lr`.
 | `E3.png` (+ `E3_summary.csv`) | peak, optimum − peak (log-log), gap at d_ref, fraction exploiting, d\*, ε\*_obs vs N | — |
 | `E4.png` (+ `E4_summary.csv`) | max \|J_true − J_model\| / B vs N per γ; fraction with a non-vacuous B | ratio ≤ 1 always (a printed WARNING means a bug) |
 | `E5.png` | best-of-K true and imagined return vs analytic d, median K_stable | imagined rises with K; true may peak, then fall |
+
+## 10. Phase 0: exact tabular pipeline and controls (CPU)
+```bash
+poetry run pytest -q tests/test_exact.py              # gate: all must pass
+scripts/run/tabular.sh debug                          # minutes; results/analysis/tabular/debug/
+scripts/run/tabular.sh controls                       # oracle / fixed / learned x N x 20 seeds
+poetry run python scripts/sweep.py configs/tabular/controls.yaml --list   # progress
+```
+Apptainer: `export SIF=$PWD/env/wmx.sif` first (§1).
+
+**Outputs.** Each run in `results/runs/tabular/<sweep>/<run>/` has:
+- `config.yaml`;
+- `checkpoints.npz`: every checkpoint policy, π₀, the frozen model and the data;
+- `metrics.csv`;
+- `occupancy.npz`;
+- `run.json`: git hash, resolved seeds, timings;
+- `done`.
+
+**Re-evaluating without re-optimising.** Delete `metrics.csv` and `done` in the run, then re-run the sweep; the saved
+checkpoints are reused. The analysis step writes `runs.csv`, `cells.csv`, `curves.csv`, `curves.png` and
+`summary.png` (the plot step reads only the CSVs).
+
+**Checks.** A failed check raises, and the run gets no `done`:
+- the model or π₀ changed during optimisation;
+- a checkpoint beats the true optimum;
+- the gap parts do not sum to the gap;
+- the oracle's imagined and true returns differ.
+
+**What to expect:**
+- **oracle:** `gap` ≡ 0, and the true return rises to near `ceiling`.
+- **fixed:** `gap0` is the model's discrepancy on π₀ without optimisation; it should shrink with N.
+- **learned:** the true return rises, peaks, then falls, while J_model keeps rising.

@@ -60,3 +60,38 @@ Per cell, the analysis computes d*, peak, gap and α, β. The gap is imagined �
 
 ## Disagreement (secondary)
 The disagreement onset is the first d at which the ensemble disagreement on imagined states exceeds (1+κ) times its d=0 value. It is compared against d* (`analyze.py disagreement`).
+
+## Exact tabular (Phase 0, `task: tabular`, src/wmx/exact.py)
+Model M = (T, R, term, μ0). Terminal states are absorbing with value 0: their rows of P_π and r_π are zeroed.
+- **Return:** J(π) = μ0·V, V = (I − γP_π)⁻¹ r_π, γ < 1 (`gamma`); effective horizon h = 1/(1−γ).
+- **Visits / occupancy:** n(s) = Σ_{t<H} γ^t P(s_t = s, no terminal before t), for non-terminal s;
+  ρ(s,a) = n(s)π(a|s). Σρ = E[Σ_{t<τ} γ^t]. It equals 1/(1−γ) only when π never terminates; normalise by Σρ for a
+  distribution.
+- **Trajectory KL:** the stopped process. s_0 ~ μ0; the episode stops at a terminal state, at the time limit `kl_H`,
+  or independently w.p. 1 − `kl_gamma` at each step (geometric stopping). Both laws share the dynamics, so
+  KL(P_π ‖ P_π₀) = Σ_s n(s) KL(π‖π₀)(s), with n computed with `kl_gamma`, `kl_H`. d = √KL.
+  - `kl_gamma` = 1 gives the undiscounted trajectory KL; it needs `kl_H`, or sure termination.
+  - `kl_gamma` = γ gives the discounted occupancy-weighted policy KL.
+  - `d_true` uses the true dynamics; `d_model` uses the optimisation model.
+- **Transition error:** TV(s,a) = ½‖T̂(·|s,a) − T(·|s,a)‖₁.
+  - `tv_max`: max over non-terminal (s,a).
+  - `tv_w_true`, `tv_w_model`: Σ ρ̄(s,a)·TV(s,a), with ρ̄ the normalised occupancy under each model.
+  - `unseen_*`: occupancy share on (s,a) absent from the data.
+- **Return-gap decomposition:**
+  - Statement: J_model − J_true = Σ_s m(s) e(s), with m = μ0(I − γP_π)⁻¹ in the true model. Arrivals at terminal
+    states are counted.
+  - e is the signed Bellman-model error T̂^π V̂ − T^π V̂. Its three parts are logged as `gap_reward`,
+    `gap_transition` and `gap_termination`.
+  - `bellman_abs` = Σ m|e| ≥ |gap|; the difference measures cancellation.
+- **Per checkpoint** (`metrics.csv`):
+  - `step`; `opt_s`, the wall time; `grad_evals` (exact gradients; each costs one S×S solve).
+  - `J_model`, `J_true`, `improve_true`, `improve_model` (relative to π₀).
+  - `gap` = J_model − J_true; `abs_gap`; `gap_increase` (relative to step 0).
+  - `d_true`, `d_model`, the TV columns, the gap parts.
+  - `inverted`: the model says better than π₀, the truth says worse.
+  - `ceiling` = J_true of the true optimal policy.
+  - The full ρ under both models goes to `occupancy.npz`.
+- **Ranking inversion vs overestimation** (`scripts/tabular_report.py`):
+  - Ranking inversion: `inversion_frac`, the share of checkpoint pairs where model and truth disagree on the
+    direction; and `eps_obs`.
+  - Systematic overestimation: `overest_frac` and `mean_gap`.
