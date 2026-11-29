@@ -4,6 +4,7 @@ seed: 0                   # set by the sweep
 device: auto
 # --- env / data ---
 
+size: 6                   # incl. walls: 4x4 interior
 n_boxes: 2
 reverse_steps: 30
 episode_length: 30
