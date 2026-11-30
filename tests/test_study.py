@@ -125,6 +125,9 @@ def test_random_maze_family_is_valid_and_measured():
         m = make_maze(g, 0.2, 0.0)
         st = structure(m)
         assert st["shortest_path"] >= 4 and st["n_floor"] > 0 and 0 <= st["hazard_density"] <= 1
+    fl = structure(make_maze([l for l in Path("configs/maps/frozenlake8x8.txt").read_text().splitlines() if l],
+                             2 / 3, 0.0))                     # no wall border
+    assert fl["shortest_path"] == 14 and fl["hazard_density"] == pytest.approx(10 / 64)
 
 
 def test_summarize_run_censoring_and_reference_gap():

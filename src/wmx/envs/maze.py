@@ -109,24 +109,29 @@ def random_maze(rows: int, cols: int, seed: int, p_wall: float = 0.2, p_hazard: 
 def structure(m: Maze) -> dict[str, float]:
     """Measured (not controlled) structure of a maze: floor cells, shortest safe S->G path, bottlenecks (cells whose
     removal disconnects S from G), share of shortest-path cells next to a hazard, hazard and wall densities."""
-    g = [list(r) for r in m.grid]
-    (si, sj), = [c for c, k in zip(m.cells, m.mu0) if k > 0]
-    goal = next(c for c in m.cells if g[c[0]][c[1]] == "G")
-    base = _reachable(g, (si, sj))
+    W = len(m.grid[0])
+    pad = ["#" * (W + 2)] + ["#" + r + "#" for r in m.grid] + ["#" * (W + 2)]   # maps without a wall border too
+    g = [list(r) for r in pad]
+    cells = [(i + 1, j + 1) for i, j in m.cells]
+    start = cells[int(np.argmax(m.mu0))]
+    goal = next(c for c in cells if g[c[0]][c[1]] == "G")
+    base = _reachable(g, start)
     bottlenecks = 0
-    for (i, j) in m.cells:
+    for (i, j) in cells:
         if g[i][j] in ".ab" and (i, j) in base:
             g[i][j] = "#"
-            bottlenecks += goal not in _reachable(g, (si, sj))
-            g[i][j] = m.grid[i][j]
+            bottlenecks += goal not in _reachable(g, start)
+            g[i][j] = pad[i][j]
     to_goal = _reachable(g, goal)
     on_path = [c for c in base if c in to_goal and base[c] + to_goal[c] == base.get(goal, -1)]
     near_h = [any(g[i + di][j + dj] == "H" for di, dj in MOVES) for i, j in on_path]
-    inner = sum(len(r) - 2 for r in m.grid[1:-1])
-    flat = "".join(r[1:-1] for r in m.grid[1:-1])
+    rows = list(m.grid)
+    if set(rows[0] + rows[-1]) == {"#"} and all(r[0] == r[-1] == "#" for r in rows):
+        rows = [r[1:-1] for r in rows[1:-1]]                 # densities over the interior of bordered maps
+    flat = "".join(rows)
     return dict(n_floor=float(sum(c in ".SGab" for c in flat)), shortest_path=float(base.get(goal, np.nan)),
                 bottlenecks=float(bottlenecks), hazard_exposure=float(np.mean(near_h)) if near_h else np.nan,
-                hazard_density=flat.count("H") / inner, wall_density=flat.count("#") / inner)
+                hazard_density=flat.count("H") / len(flat), wall_density=flat.count("#") / len(flat))
 
 
 def value_iteration(m: Maze, gamma: float, allowed: np.ndarray | None = None, tol: float = 1e-12) -> np.ndarray:
