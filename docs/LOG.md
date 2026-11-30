@@ -1,4 +1,4 @@
-# MuJoCo work log (branch `mujoco-fixes`)
+# MuJoCo work log (branch `mujoco-fixes` of namesarnav/wmx)
 
 Dated record of what changed, why, and what the evidence was. Newest last. Settled design choices are also in
 `docs/DECISIONS.md`; this file keeps the history, including what was tried and reverted.
@@ -107,6 +107,13 @@ Same cells as the bench (same cache keys, so the cached world models and pi0 loa
 phase reruns), with the new early checkpoints. Question: does true return rise and peak before it collapses? Caveat:
 pi0 is still the noisy one (sampled actions score 927 vs 9,430 for its mean on the ensemble), so an early rise could
 partly be the policy shedding pi0's noise rather than a genuine gain. Result: pending.
+
+## 2026-11-29: moved to namesarnav/wmx, rebased on its main
+
+The branch lived on Pranav's fork (apranav22/wmx). It now lives on namesarnav/wmx (Pranav has write access), rebased
+onto main `667a354` (the tabular study E1-E6 and exploratory-study-0). One conflict, in `docs/DECISIONS.md`: both sides
+appended sections; kept both, Arnav's first. 80 tests pass (Sokoban skipped: needs `transformers`).
+`burst_setup.sh` now clones from namesarnav/wmx. Existing checkouts on crunchy and burst need their remote switched.
 
 ## Open TODO
 
