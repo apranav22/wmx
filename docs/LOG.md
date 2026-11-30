@@ -22,7 +22,7 @@ Findings, and what was done about each:
 
 Also added the burst setup (`scripts/slurm/burst_gpu.sbatch` runs K jobs per A100; `burst_submit.sh`,
 `burst_setup.sh`), `configs/mujoco/bench.yaml` (cost probe) and `arch_pilot.yaml` (12-run first pass sized to the
-300 GPU-hour budget shared with Crafter).
+300 GPU-hour budget on Pranav's allocation, not shared with Crafter; corrected 2026-11-30).
 
 ## 2026-11-26: setting up on the servers
 
