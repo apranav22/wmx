@@ -1,0 +1,13 @@
+# Task 3, Q1 (planning form): best-of-n over pi0-in-the-model action sequences, d = sqrt(log n - (n - 1)/n) exactly
+# (Gao et al.'s sampling arm). Same cells and cached world models as cem.yaml / arch.yaml, so run after arch (or the
+# pilot) on the same machine. No policy training: cost is the open-loop replay, bon_starts x bon_pool x bon_horizon
+# real steps per run (8 x 1024 x 100 = 0.8M, minutes on CPU).
+base: configs/mujoco/base.yaml
+results_dir: results/runs
+n_seeds: 3
+set: {arch: ensemble, optimizer: bon}
+grid:
+  env_id,data_dir: [[HalfCheetah-v5, data/halfcheetah-medium], [Hopper-v5, data/hopper-medium],
+                    [Walker2d-v5, data/walker2d-medium]]
+  N: [100000, 900000]
+  params: [200000, 2000000]

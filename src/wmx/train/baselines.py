@@ -97,6 +97,18 @@ def run_ppo(cfg: PPOConfig, run_dir: Path) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def reward_scale(ds: dict[str, np.ndarray], episodes: list[tuple[int, int]]) -> float:
+    """IQL paper (MuJoCo): 1000 / (max - min) of the episode returns in the training budget. Only complete episodes
+    count (select_budget truncates the last one, whose partial return would set a spurious minimum), unless fewer than
+    two are complete. Returns are sums of reward[s + 1 : e] (reward[s] is the 0 placeholder at is_first)."""
+    starts = np.flatnonzero(ds["is_first"])
+    end_of = dict(zip(starts.tolist(), np.append(starts[1:], len(ds["is_first"])).tolist()))
+    full = [(s, e) for s, e in episodes if end_of[s] == e]
+    rets = [float(np.sum(ds["reward"][s + 1:e])) for s, e in (full if len(full) >= 2 else episodes)]
+    spread = max(rets) - min(rets)
+    return 1000.0 / spread if spread > 0 else 1.0
+
+
 def run_iql(cfg: IQLConfig, run_dir: Path) -> pd.DataFrame:
     start_run(cfg, run_dir)
     rng, device = np.random.default_rng(cfg.seed), get_device(cfg.device)
@@ -106,13 +118,16 @@ def run_iql(cfg: IQLConfig, run_dir: Path) -> pd.DataFrame:
     act_dim = env.act_dim
     episodes, _ = select_budget(ds, cfg.N, rng)
     sampler = SequenceSampler(ds, episodes, 2, act_dim if discrete else None)
+    scale = reward_scale(ds, episodes) if cfg.normalize_reward else 1.0
     agent = IQL(ds["obs"].shape[1:], act_dim, discrete, cfg.hidden, cfg.depth, cfg.expectile, cfg.beta, cfg.gamma,
                 cfg.tau, cfg.pi_eps, cfg.lr).to(device)
+    agent.reward_scale = scale
+    act = torch_act(lambda o: agent.act(o, cfg.eval_deterministic), device)
     rows = []
     for step in range(1, cfg.steps + 1):
         agent.update(sampler.sample(cfg.batch, rng, device))
         if step % cfg.eval_every == 0:
-            log_eval(rows, run_dir, step, rollouts(cfg, torch_act(agent.act, device), rng))
+            log_eval(rows, run_dir, step, rollouts(cfg, act, rng) | dict(reward_scale=scale))
     torch.save(agent.state_dict(), run_dir / "iql.pt")
     (run_dir / "done").touch()
     return pd.DataFrame(rows)

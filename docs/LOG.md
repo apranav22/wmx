@@ -1,0 +1,121 @@
+# MuJoCo work log (branch `mujoco-fixes`)
+
+Dated record of what changed, why, and what the evidence was. Newest last. Settled design choices are also in
+`docs/DECISIONS.md`; this file keeps the history, including what was tried and reverted.
+
+## 2026-11-26: audit of the MuJoCo pipeline (base: upstream `4e4de91`)
+
+Read the full Task 3 path (configs, vector trainer, the three world models, actor-critic, CEM, SAC/IQL baselines) and
+ran its tests and the debug sweep on CPU with a synthetic dataset (Minari is not reachable from the audit machine).
+
+Findings, and what was done about each:
+
+| # | Finding | Change | Why |
+|---|---|---|---|
+| 1 | "Equal params" counted every parameter: TD-MPC2's dynamics got ~10% (its 5 Q heads took the rest), RSSM's ~35% | Added `params_match: total \| step` | First made `step` the default; **reverted to `total` (Arnav's) as default** at Pranav's call, with `configs/mujoco/arch_stepmatch.yaml` (8 runs) as a control: if the ranking holds under both, the choice doesn't drive it |
+| 2 | CEM pressure axis (iterations 0, 1, 2, 4, 8, 16) jumps d from 0 to ~14 in one iteration | Added `plan_axis: alpha` (blend pi0 toward a 16-iteration plan) | Alpha gives fine d, but blending toward one plan is not more search, so it can't test the proposal's best-of-n claim. **CEM default reverted to `iters`**; the claim is tested by the new best-of-n arm (`optimizer: bon`, d = sqrt(log n - (n-1)/n) exactly) |
+| 3 | Held-out error and delta measured differently per architecture (own decoder; three unrelated delta proxies) | Shared obs probe (`models/probe.py`); native values kept as `*_native` | Makes "matched by held-out error" and delta comparable across architectures. delta is still obs error on real states, not the proposal's TV on imagined states: the doc needs a sentence |
+| 4 | IQL sampled actions at eval and used raw rewards | Mean action, reward x 1000/(max-min return), as in the IQL paper (MuJoCo only) | Stronger, standard reference line |
+| 5 | No resume inside a run | Actor-critic saves state every checkpoint; planning resumes by row | Burst requeues/shutdowns would restart 300K-step runs from 0 |
+| 6 | Ensemble imagined states could diverge to inf/NaN over 1000 steps | `guard_step`: a diverged rollout ends as a termination; `imag_diverged` logged | Keeps NaN out of losses, planning and evaluation |
+| 7 | BC fit atanh of actions clipped at exactly +-1 (7.25 against min std 0.05) | `bc_action_eps: 1e-3` (atanh 3.8); `bc_saturated_frac` logged | Prevents a few saturated actions dominating BC. Real data later showed only 0.2-0.7% saturated, so this barely matters |
+
+Also added the burst setup (`scripts/slurm/burst_gpu.sbatch` runs K jobs per A100; `burst_submit.sh`,
+`burst_setup.sh`), `configs/mujoco/bench.yaml` (cost probe) and `arch_pilot.yaml` (12-run first pass sized to the
+300 GPU-hour budget shared with Crafter).
+
+## 2026-11-26: setting up on the servers
+
+| Problem | Fix | Commit |
+|---|---|---|
+| Full install is 6.1 GB / ~40K files (3 GB NVIDIA libs, 1 GB triton, 1.1 GB CUDA torch); crunchy has no GPU and Pranav's home quota is 500 MB | `scripts/run/crunchy_setup.sh`: CPU torch, no caches (~2.2 GB measured on crunchy) | `05b0dba` |
+| uv wrote its Python and cache into `$HOME` on burst | `UV_PYTHON_INSTALL_DIR` on /scratch, `UV_NO_CACHE=1` | `05b0dba` |
+| Minari downloaded the datasets but could not read them (`h5py` missing; this was a `# VERIFY` line) | `minari[hf,hdf5]` in `pyproject.toml` | `67935be` |
+| Burst setup would have pulled into the Dreamer checkout at `/scratch/$USER/wmx` | MuJoCo uses `/scratch/$USER/wmx-mujoco` + its own venv | `4e2afe6` |
+| CPU debug sweep stalled on a burst Jupyter node: threads were split over `os.cpu_count()` (whole machine), not the job's cores | `os.sched_getaffinity` / `nproc` | `b378d6c` |
+
+Crunchy (crunchy1): setup passed, data converted (HalfCheetah/Hopper/Walker2d medium, ~1M steps each), debug sweep
+9/9 done on real data with d = 0 at row 0 and no divergence. SAC (9 runs) then IQL (18 runs) started there.
+`/scratch` on crunchy is the machine's local disk, not under the account quota (`quota -s` shows only the 500 MB home);
+it is shared by all users of that machine and not backed up.
+
+## 2026-11-26: burst bench (job 44214, 1x A100, 3 runs side by side)
+
+HalfCheetah, N = 100K, 2M params, 20K actor-critic steps. Cost **4.46 GPU-hours** (04:27:46).
+
+| | World model + pi0 + probe | Policy (20K steps) | pi0 true return (d=0) | pi0 imagined (d=0) | d_real at step 5K |
+|---|---|---|---|---|---|
+| Ensemble | 37 min | 37 min | 783 | 1,960 | 51 |
+| RSSM | 2 h 4 min | 32 min | -87 | 11,002 | 37 |
+| TD-MPC2 | 4 h 15 min | 13 min | 27 | 12,299 | 208 |
+
+Held-out error (shared probe): ensemble 0.010, RSSM 0.020, TD-MPC2 0.041. No diverged rollouts.
+
+Two problems, so no further GPU runs until fixed:
+1. **Checkpoints too sparse.** True return has already collapsed by the first checkpoint (step 5K), at d 37-208
+   (per-step KL 1.4-43 nats). The peak, if any, is in the first few hundred steps, so 300K steps is wasted.
+   Planned fix: log-spaced checkpoints early (0, 50, 100, 200, 400, ...), possibly a lower actor learning rate.
+2. **pi0 is far below the data** (data episodes average 11,620). See the diagnostic below.
+
+## 2026-11-26: pi0 diagnostic (`scripts/diag_pi0.py`, commit `90e50fa`)
+
+Loads the cached bench models (no retraining) and checks the data, pi0 and the model.
+
+| | pi0 std (pre-tanh) | pi0 real, sampled | pi0 real, mean action | Reward head on real data (pred / true) | Imagined reward/step under pi0 |
+|---|---|---|---|---|---|
+| Ensemble | 0.54 | 927 | 9,430 | 11.79 / 11.82 | ~2 |
+| RSSM | 0.58 | -64 | -484 | 11.76 / 11.82 | ~12 |
+| TD-MPC2 | 0.54 | 514 | 791 | 11.85 / 11.82 | ~14 |
+
+Reading:
+- Reward heads are accurate, so reward bias is ruled out.
+- **pi0's spread is too large.** The ensemble's mean action nearly matches the data (9,430 vs 11,620) but sampling
+  from pi0 scores 927, and every curve's d = 0 point uses sampled actions. The behaviour policy evidently had far less
+  noise, so BC overestimates the spread; 20K BC steps may be too few.
+- **RSSM's pi0 fails even with mean actions.** Suspected cause: BC trains on 16-step windows that restart the RSSM's
+  memory, while the real env runs it for 1,000 steps. TD-MPC2 has no memory, so its weak mean-action return (791) has
+  another cause, probably its latent dropping what pi0 needs.
+- **RSSM and TD-MPC2 imagine data-like rewards whatever pi0 does** (~12-14 per step vs ~0-0.5 real). That is real
+  model error, but it puts their curves ~11,000 apart before any optimization. The ensemble roughly tracks reality.
+
+Next (CPU, before any more GPU time):
+1. Retrain only pi0 (frozen world model) for longer, e.g. 100K steps: does its spread shrink and its sampled return
+   approach the data? If yes, raise `bc_steps`; if not, capping pi0's spread changes the reference policy: Pranav's
+   decision (he owns the MuJoCo experiment); tell Arnav, since Crafter uses the same pi0 recipe and d* is compared
+   across tasks.
+2. Reset the RSSM's memory every 16 steps in pi0's real-env evaluation: if its return jumps, train BC on longer windows.
+
+## 2026-11-26: pi0 BC-length test (`scripts/diag_bc.py`)
+
+Next step 1 above, as a script: trains a fresh pi0 on a bench run's cached, frozen world model with the run's exact
+BC objective, and reports spread, train / held-out BC loss, and real return (sampled and mean action) at 20K, 50K and
+100K steps. Writes nothing to the run or the model cache. Result: pending (Pranav running it).
+
+## 2026-11-27: dense early checkpoints (`early_checkpoints`)
+
+The bench's true return had collapsed by the first checkpoint (step 5,000, d 37-208), so any peak was skipped. New
+config field `early_checkpoints` (vector tasks): extra actor-critic checkpoints before the regular `every` spacing.
+Default `[25, 50, 100, 200, 400, 800, 1600, 3200]`, then every 5,000 as before; resume handles them like any other
+checkpoint. Crafter is unchanged. Cost: 8 more evaluations per run (10 real episodes + 64 imagined each).
+
+Ownership: Pranav owns the MuJoCo experiment, so its design choices (pi0 recipe, checkpoints, sizing) are his; Arnav
+is informed of anything that changes cross-task comparisons.
+
+## 2026-11-27: overnight bench re-run with early checkpoints (`configs/mujoco/bench_early.yaml`)
+
+Same cells as the bench (same cache keys, so the cached world models and pi0 load; only the 20K-step actor-critic
+phase reruns), with the new early checkpoints. Question: does true return rise and peak before it collapses? Caveat:
+pi0 is still the noisy one (sampled actions score 927 vs 9,430 for its mean on the ensemble), so an early rise could
+partly be the policy shedding pi0's noise rather than a genuine gain. Result: pending.
+
+## Open TODO
+
+- [ ] **RSSM memory-reset test** (pi0 diagnostic, next step 2). RSSM's pi0 scores -484 with mean actions while the
+  ensemble's scores 9,430. Hypothesis: BC trains on 16-step windows whose RSSM memory starts from a reset, but in the
+  real env the RSSM filters for 1,000 steps, so pi0 sees memory states it never trained on. Test: in pi0's real-env
+  evaluation, reset the RSSM state every `seq_len` (16) steps; if the return jumps, train BC (and the probe / actor
+  start states) on longer windows. Not yet written.
+- [x] Denser early checkpoints: `early_checkpoints` (2026-11-27).
+- [ ] Maybe a lower actor learning rate, decided after a run with the early checkpoints.
+- [ ] Tell Arnav the three design decisions (sizing control, best-of-n for the planning claim, shared probe + a
+  sentence in the proposal on how delta is measured), then the PR.

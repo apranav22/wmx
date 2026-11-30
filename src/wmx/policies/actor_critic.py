@@ -12,6 +12,7 @@ import torch.nn.functional as F
 from torch.distributions import Categorical, Distribution, Independent, Normal
 
 from wmx.models.rssm import N_BINS, make_bins, mlp, twohot, twohot_mean
+from wmx.utils import guard_step
 
 
 class DiscreteActor(nn.Module):
@@ -30,8 +31,8 @@ class DiscreteActor(nn.Module):
     def to_env(self, a: torch.Tensor) -> torch.Tensor:
         return a
 
-    def log_prob_data(self, s: torch.Tensor, a: torch.Tensor) -> torch.Tensor:
-        """Log-likelihood of dataset actions a (...,) int64."""
+    def log_prob_data(self, s: torch.Tensor, a: torch.Tensor, eps: float | None = None) -> torch.Tensor:
+        """Log-likelihood of dataset actions a (...,) int64. eps is unused (continuous actors only)."""
         return self(s).log_prob(a)
 
 
@@ -54,10 +55,13 @@ class GaussianActor(nn.Module):
     def to_env(self, a: torch.Tensor) -> torch.Tensor:
         return torch.tanh(a)
 
-    def log_prob_data(self, s: torch.Tensor, a: torch.Tensor) -> torch.Tensor:
+    def log_prob_data(self, s: torch.Tensor, a: torch.Tensor, eps: float | None = None) -> torch.Tensor:
         """Log-likelihood of dataset actions a (..., A) in [-1, 1], in u = atanh(a) space (the tanh Jacobian does not
-        depend on the parameters)."""
-        return self(s).log_prob(torch.atanh(a.clamp(-1 + 1e-6, 1 - 1e-6)))
+        depend on the parameters). Actions are clamped to +-(1 - eps) first: datasets clip actions to exactly +-1, and
+        atanh(1 - 1e-6) = 7.25 against a min std of 0.05 lets a few saturated actions dominate the BC fit; eps = 1e-3
+        caps them at 3.8. Default (None) keeps 1e-6, the original behaviour (SAC/IQL)."""
+        e = 1e-6 if eps is None else eps
+        return self(s).log_prob(torch.atanh(a.clamp(-1 + e, 1 - e)))
 
 
 Actor = DiscreteActor | GaussianActor
@@ -97,6 +101,7 @@ def imagine(model, actor: Actor, s: torch.Tensor, H: int, mopo: float) -> tuple[
         a = actor(s).sample()
         v = actor.to_vec(a)
         s2, r, c = model.step(s, v)
+        s2, r, c, _ = guard_step(model, s2, r, c)   # a diverged imagined state ends that rollout (no NaN in the loss)
         if mopo > 0:
             r = r - mopo * model.uncertainty(s, v)
         s = s2
@@ -152,3 +157,15 @@ class ImaginationAC:
             self.opt_a.step()
         return {"critic_loss": critic_loss.item(), "actor_loss": actor_loss.item(), "entropy": ent.mean().item(),
                 "return_scale": self.scale}
+
+    def state_dict(self) -> dict:
+        """Everything update() changes besides the actor (saved with it): for resuming a run mid-optimization."""
+        return dict(critic=self.critic.state_dict(), slow=self.slow.state_dict(), opt_a=self.opt_a.state_dict(),
+                    opt_c=self.opt_c.state_dict(), scale=self.scale)
+
+    def load_state_dict(self, state: dict) -> None:
+        self.critic.load_state_dict(state["critic"])
+        self.slow.load_state_dict(state["slow"])
+        self.opt_a.load_state_dict(state["opt_a"])
+        self.opt_c.load_state_dict(state["opt_c"])
+        self.scale = state["scale"]

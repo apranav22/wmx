@@ -20,5 +20,7 @@ tau: 0.005
 expectile: 0.7            # IQL paper, MuJoCo
 beta: 3.0                 # IQL paper, MuJoCo
 pi_eps: 0.05
+normalize_reward: true    # IQL paper, MuJoCo: r * 1000 / (max - min episode return)
+eval_deterministic: true  # IQL paper: evaluate the mean action
 eval_every: 50000
 eval_episodes: 10

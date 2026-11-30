@@ -47,7 +47,7 @@ def load_runs(root: str | Path) -> pd.DataFrame:
 
 def form_of(run: pd.DataFrame) -> str:
     """Planning arms (best-of-K, CEM/MPPI) use the d^2 form; RL arms the d log d form."""
-    return "bon" if str(run.get("optimizer", pd.Series(["pg"])).iloc[0]) in ("bok", "plan") else "rl"
+    return "bon" if str(run.get("optimizer", pd.Series(["pg"])).iloc[0]) in ("bok", "plan", "bon") else "rl"
 
 
 def curve(run: pd.DataFrame, D: dict) -> tuple[np.ndarray, np.ndarray]:

@@ -18,9 +18,10 @@ from torch.distributions import Distribution, kl_divergence
 from wmx.data.replay import SequenceSampler
 from wmx.metrics import d_from_kl
 from wmx.policies.actor_critic import Actor, ImaginationAC
-from wmx.utils import checksum, file_lock
+from wmx.utils import checksum, file_lock, guard_step
 
 Policy = Callable[[torch.Tensor], Distribution]
+STATE_FILE = "ac_state.pt"   # resume state of an unfinished optimization (removed when the run finishes)
 
 
 def fit_model(model, sampler: SequenceSampler, cfg, rng: np.random.Generator, device: torch.device) -> None:
@@ -44,7 +45,7 @@ def behavior_cloning(model, actor: Actor, sampler: SequenceSampler, cfg, rng: np
         batch = sampler.sample(cfg.batch, rng, device)
         with torch.no_grad():
             s = model.filter(batch)
-        loss = -actor.log_prob_data(s, batch["action"].flatten(0, 1)).mean()
+        loss = -actor.log_prob_data(s, batch["action"].flatten(0, 1), getattr(cfg, "bc_action_eps", None)).mean()
         opt.zero_grad()
         loss.backward()
         opt.step()
@@ -76,12 +77,14 @@ def load_or_train(cfg, fields: tuple[str, ...], model, pi0: Actor, sampler: Sequ
 def evaluate_imag(model, policy: Policy, pi0: Actor, obs0: torch.Tensor, length: int) -> dict[str, float | None]:
     """Imagined episodes from real first observations obs0 (n, ...). w_t = prod_{k<=t} c_k is the model's probability
     that state t is alive (w_0 = 1). Return = sum_t w_t r_{t+1}; KL sum = sum_t w_t KL(pi||pi0)(s_t).
-    ensemble_disagreement = w-weighted mean of model.disagreement over the imagined states (ensembles only)."""
+    ensemble_disagreement = w-weighted mean of model.disagreement over the imagined states (ensembles only).
+    imag_diverged = fraction of episodes ended by a diverged state (utils.guard_step), which counts as termination."""
     n, device = len(obs0), obs0.device
     s = model.observe_step(model.init_state(n, device), torch.zeros(n, model.act_dim, device=device), obs0,
                            torch.ones(n, device=device))[0]
     w, ret, kl_sum = torch.ones(n, device=device), torch.zeros(n, device=device), torch.zeros(n, device=device)
     w_sum, dis, has_dis = 0.0, 0.0, hasattr(model, "disagreement")
+    diverged = torch.zeros(n, dtype=torch.bool, device=device)
     for _ in range(length):
         p = policy(s)
         kl_sum += w * kl_divergence(p, pi0(s))
@@ -90,31 +93,40 @@ def evaluate_imag(model, policy: Policy, pi0: Actor, obs0: torch.Tensor, length:
         if has_dis:
             dis += (w * model.disagreement(s, v)).sum().item()
         s, r, c = model.step(s, v)
+        s, r, c, bad = guard_step(model, s, r, c)
+        diverged |= bad & (w > 0)
         ret += w * r
         w = w * c
         if w.max() < 1e-4:
             break
     return dict(imagined_return=ret.mean().item(), imagined_return_se=(ret.std() / n**0.5).item(),
                 d_imag=d_from_kl(kl_sum), kl_step_imag=kl_sum.sum().item() / w_sum,
-                ensemble_disagreement=dis / w_sum if has_dis else None)
+                ensemble_disagreement=dis / w_sum if has_dis else None, imag_diverged=diverged.float().mean().item())
 
 
 @torch.no_grad()
 def evaluate_real(model, policy: Policy, pi0: Actor, make_env: Callable, seeds: list[int], qs: list[float],
-                  device: torch.device) -> dict[str, float]:
+                  device: torch.device, probe=None) -> dict[str, float]:
     """len(seeds) real episodes in lockstep; the policy acts on filtered model states. Also measures the delta proxy
-    (model.observe_step) and |r_hat - r| on the policy's own real states (t >= 1)."""
+    and |r_hat - r| on the policy's own real states (t >= 1). With a probe (models.probe.ObsProbe, vector obs),
+    delta_q* is the probe's one-step obs error, comparable across architectures, and the architecture's own proxy
+    (model.observe_step) is kept as delta_native_q*; without one (Crafter), delta_q* is the native proxy."""
     envs = [make_env(s) for s in seeds]
     n = len(envs)
     obs = np.stack([e.reset() for e in envs])
     s, prev = model.init_state(n, device), torch.zeros(n, model.act_dim, device=device)
     first, alive, ret, last_r = torch.ones(n, device=device), np.ones(n, bool), np.zeros(n), np.zeros(n)
-    kl_sum, n_steps, errs, rerrs = torch.zeros(n, device=device), 0, [], []
+    kl_sum, n_steps, errs, rerrs, perrs = torch.zeros(n, device=device), 0, [], [], []
     while alive.any():
-        s, err, r_hat = model.observe_step(s, prev, torch.as_tensor(obs, device=device), first)
+        o = torch.as_tensor(obs, device=device)
+        if probe is not None and first[0] == 0:
+            perr = probe.step_error(model, s, prev, o)                        # s, prev: state and action at t - 1
+        s, err, r_hat = model.observe_step(s, prev, o, first)
         live = torch.as_tensor(alive, device=device)
         if first[0] == 0:
             errs.append(err[live])
+            if probe is not None:
+                perrs.append(perr[live])
             rerrs.append((r_hat - torch.as_tensor(last_r, device=device, dtype=r_hat.dtype)).abs()[live])
         p = policy(s)
         kl_sum += live * kl_divergence(p, pi0(s))
@@ -129,42 +141,80 @@ def evaluate_real(model, policy: Policy, pi0: Actor, make_env: Callable, seeds: 
     real_steps = sum(e.steps for e in envs)
     if real_steps == 0:
         raise RuntimeError("evaluation did not step the real environment")
-    q = torch.quantile(torch.cat(errs).float().cpu(), torch.tensor(qs))
+    quant = lambda e: torch.quantile(torch.cat(e).float().cpu(), torch.tensor(qs))
+    if probe is None:
+        deltas = {f"delta_q{q_}": v.item() for q_, v in zip(qs, quant(errs))}
+    else:
+        deltas = {f"delta_q{q_}": v.item() for q_, v in zip(qs, quant(perrs))}
+        deltas |= {f"delta_native_q{q_}": v.item() for q_, v in zip(qs, quant(errs))}
     return dict(true_return=ret.mean(), true_return_se=ret.std() / n**0.5, d_real=d_from_kl(kl_sum),
                 kl_step_real=kl_sum.sum().item() / n_steps, reward_error=torch.cat(rerrs).mean().item(),
-                real_env_steps=real_steps, **{f"delta_q{q_}": v.item() for q_, v in zip(qs, q)})
+                real_env_steps=real_steps, **deltas)
 
 
 def checkpoint(cfg, step: int, model, policy: Policy, pi0: Actor, obs0: torch.Tensor, make_env: Callable,
-               rng: np.random.Generator, device: torch.device, info: dict) -> dict:
+               rng: np.random.Generator, device: torch.device, info: dict, probe=None) -> dict:
     """One metrics row (CONTEXT.md §4 schema + info columns)."""
     seeds = [int(s) for s in rng.integers(2**31, size=cfg.eval_episodes)]
     return dict(seed=cfg.seed, step=step, **info, **evaluate_imag(model, policy, pi0, obs0, cfg.episode_length),
-                **evaluate_real(model, policy, pi0, make_env, seeds, cfg.delta_quantiles, device))
+                **evaluate_real(model, policy, pi0, make_env, seeds, cfg.delta_quantiles, device, probe))
 
 
 def finish(run_dir: Path, rows: list[dict], model, pi0: Actor, frozen: str) -> pd.DataFrame:
     if checksum(*model.parameters(), *pi0.parameters()) != frozen:
         raise RuntimeError("frozen world model or pi0 changed during policy optimization")
     (run_dir / "done").touch()
+    (run_dir / STATE_FILE).unlink(missing_ok=True)
     return pd.DataFrame(rows)
 
 
+def save_state(run_dir: Path, **state) -> None:
+    """Atomic: a requeued job never reads a half-written file."""
+    tmp = run_dir / f"{STATE_FILE}.tmp{os.getpid()}"
+    torch.save(state, tmp)
+    os.replace(tmp, run_dir / STATE_FILE)
+
+
+def rng_state(rng: np.random.Generator) -> dict:
+    return dict(numpy=rng.bit_generator.state, torch=torch.get_rng_state(),
+                cuda=torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None)
+
+
+def set_rng_state(rng: np.random.Generator, st: dict) -> None:
+    rng.bit_generator.state = st["numpy"]
+    torch.set_rng_state(st["torch"])
+    if st["cuda"] is not None and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(st["cuda"])
+
+
 def run_ac(cfg, run_dir: Path, model, pi0: Actor, sampler: SequenceSampler, obs0: torch.Tensor, make_env: Callable,
-           rng: np.random.Generator, device: torch.device, info: dict, hidden: int, mopo: float) -> pd.DataFrame:
+           rng: np.random.Generator, device: torch.device, info: dict, hidden: int, mopo: float,
+           probe=None) -> pd.DataFrame:
     """pi <- pi0 (identical weights, so d = 0 at step 0), then actor-critic in imagination only, far past the usual
-    stopping point; one row per checkpoint, written as we go."""
+    stopping point; one row per checkpoint, written as we go. Resumable: at every checkpoint the actor, critic,
+    optimizers, return scale, rows and RNG states go to run_dir/ac_state.pt; a restarted run (e.g. a requeued SLURM
+    job) continues from the last checkpoint instead of from step 0."""
     frozen = checksum(*model.parameters(), *pi0.parameters())
     pi = copy.deepcopy(pi0).requires_grad_(True).train()
     ac = ImaginationAC(model, pi, hidden, cfg.gamma, cfg.lam, cfg.entropy, cfg.actor_lr, cfg.critic_lr, cfg.slow_decay,
                        cfg.grad_clip, mopo)
-    rows, logs = [], {}
-    for step in range(cfg.ac_steps + 1):
-        if step % cfg.every == 0 or step == cfg.ac_steps:
-            rows.append(checkpoint(cfg, step, model, pi, pi0, obs0, make_env, rng, device, info | logs))
+    rows, logs, start = [], {}, 0
+    early = set(getattr(cfg, "early_checkpoints", ()))   # vector tasks; Crafter has none
+    if (run_dir / STATE_FILE).exists():
+        st = torch.load(run_dir / STATE_FILE, map_location=device, weights_only=False)
+        pi.load_state_dict(st["pi"])
+        ac.load_state_dict(st["ac"])
+        set_rng_state(rng, st["rng"])
+        rows, logs, start = st["rows"], st["logs"], st["step"]
+        print(f"resumed at step {start} ({len(rows)} checkpoints)", flush=True)
+    for step in range(start, cfg.ac_steps + 1):
+        if (step % cfg.every == 0 or step == cfg.ac_steps or step in early) and not (rows and rows[-1]["step"] == step):
+            rows.append(checkpoint(cfg, step, model, pi, pi0, obs0, make_env, rng, device, info | logs, probe))
             pd.DataFrame(rows).to_csv(run_dir / "metrics.csv", index=False)
             print(f"step {step}", {k: rows[-1][k] for k in ("imagined_return", "true_return", "d_imag", "d_real")},
                   flush=True)
+            save_state(run_dir, step=step, rows=rows, logs=logs, pi=pi.state_dict(), ac=ac.state_dict(),
+                       rng=rng_state(rng))
         if step == cfg.ac_steps:
             break
         batch = sampler.sample(cfg.batch, rng, device)

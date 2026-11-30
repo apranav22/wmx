@@ -108,7 +108,10 @@ def main() -> None:
         gpus = ctx.Queue()
         for i in range(args.workers):
             gpus.put(i % n_gpu if n_gpu else None)
-        threads = max(1, (os.cpu_count() or 1) // args.workers)
+        # cores this process may use (SLURM / cgroup limits), not the machine's: os.cpu_count() counts every core of
+        # the node, so on a node shared with other jobs the workers' threads would oversubscribe the allotted cores
+        cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
+        threads = max(1, cores // args.workers)
         for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
             os.environ[var] = str(threads)  # inherited by spawned workers before numpy loads: no BLAS oversubscription
         failed = []
