@@ -7,6 +7,7 @@ e4: e4; e5: e1 e3 e4 (no new runs); e6: e6 e6_opt. Settings: configs/study/analy
 """
 import argparse
 import json
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import matplotlib
@@ -291,14 +292,18 @@ def analyze_e3(sweeps):
     runs, cks = load(sweeps)
     out = write_base("e3", runs, cks)
     cells(runs, ["env", "a0", "N"], out)
-    fits = []
-    for (e, a0), g in runs.groupby(["env", "a0"]):
-        for metric in ("gap_dref", "eps_obs", "J_peak", "d_peak"):
-            v = validate_N(g, metric, P["split"], "seed", RNG, P["n_boot_fit"]).assign(env=e, a0=a0)
-            if metric == "d_peak":
-                v["n_censored"] = int((g.peak_status == "censored").sum())
-            fits.append(v)
+    jobs = [(g, m, e, a0) for (e, a0), g in runs.groupby(["env", "a0"]) for m in ("gap_dref", "eps_obs", "J_peak", "d_peak")]
+    with ProcessPoolExecutor() as ex:                       # one job per (env, a0, metric), own fixed seed each
+        fits = list(ex.map(_validate_e3, jobs, range(len(jobs))))
     pd.concat(fits).to_csv(out / "fits.csv", index=False)
+
+
+def _validate_e3(job, i):
+    g, metric, e, a0 = job
+    v = validate_N(g, metric, P["split"], "seed", np.random.default_rng([0, i]), P["n_boot_fit"]).assign(env=e, a0=a0)
+    if metric == "d_peak":
+        v["n_censored"] = int((g.peak_status == "censored").sum())
+    return v
 
 
 def plot_e3():

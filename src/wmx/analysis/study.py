@@ -105,7 +105,7 @@ def fit_N(form: str, N: np.ndarray, y: np.ndarray) -> np.ndarray | None:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            p, _ = curve_fit(f, N, y, p0=p0(y), bounds=bounds, maxfev=20000)
+            p, _ = curve_fit(f, N, y, p0=p0(y), bounds=bounds, maxfev=2000)   # non-converging fits are discarded anyway
         return p if np.all(np.isfinite(p)) else None
     except (RuntimeError, ValueError):
         return None
