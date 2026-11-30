@@ -205,7 +205,7 @@ def analyze_e2(sweeps):
     if len(cov):
         first, last = (cks[cks.run.isin(cov.run)].groupby("run")[["unseen_true", "gap_pos", "gap_neg", "route",
                                                                        "mass_b"]].agg(f) for f in ("first", "last"))
-        c = cov.set_index("run").join(first.add_suffix("_0")).join(last.add_suffix("_final")).reset_index()
+        c = cov.set_index("run").join(first.add_suffix("_ck_first")).join(last.add_suffix("_ck_last")).reset_index()
         c.to_csv(out / "coverage_runs.csv", index=False)
         cells(c, ["p_B"], out, "coverage_cells")
         maps = {}
