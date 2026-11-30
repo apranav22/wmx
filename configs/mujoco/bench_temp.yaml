@@ -1,0 +1,12 @@
+# bench_early again, with the two fixes from 2026-11-30 (docs/LOG.md): early checkpoints counted from critic_warmup
+# (steps 1000-4200) and pi0 sharpened by pi0_temperature 0.15 (diag_temperature.py: 1.0 gives 10% of the mean-action
+# return on HalfCheetah, 0.15 gives ~100%). Same cells as bench.yaml, so it reuses the cached world models and pi0
+# and only redoes the 20K-step actor-critic phase. New name so it does not resume bench_early's finished runs.
+# Question: with a pi0 that actually walks, does true return rise before it collapses? One A100, K=3, ~0.75 GPU-hours.
+base: configs/mujoco/base.yaml
+results_dir: results/runs
+n_seeds: 1
+set: {env_id: HalfCheetah-v5, data_dir: data/halfcheetah-medium, N: 100000, params: 2000000, ac_steps: 20000,
+      pi0_temperature: 0.15}
+grid:
+  arch: [ensemble, rssm, tdmpc2]

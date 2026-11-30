@@ -180,6 +180,15 @@ rise could happen, steps 1000-1600, had no checkpoints, so the question is still
 Fix: `early_checkpoints` are now offsets from `critic_warmup` (base.yaml: [0, 25, ..., 3200] -> steps 1000-4200).
 Re-run bench_early once `pi0_temperature` is set, so the re-run also uses the sharper pi0 (one run, ~0.75 GPU-h).
 
+## 2026-11-30: pi0 temperature per environment (`diag_temperature.py`, job 47803)
+
+HalfCheetah: tau 1.0 gives 685 (10% of the mean-action return 7102), 0.15 gives 7229 (102%) -> **0.15**. Large spread
+across BC seeds (+-5.5K on the mean action: one BC seed fits badly); the bench's pi0 is a good fit (mean action 9430).
+Hopper: tau 1.0 already gives 91% (3246 vs 3575, above the data's 2906) -> **1.0**. Walker2d: pending.
+Note: a smaller tau makes pi0 narrower, so the same change in the policy gives a larger d. d values are comparable
+within an environment, not across environments with different tau. `configs/mujoco/bench_temp.yaml` re-runs the
+HalfCheetah bench with tau 0.15 and the corrected early checkpoints.
+
 ## Open TODO
 
 - [ ] **RSSM memory-reset test** (pi0 diagnostic, next step 2). RSSM's pi0 scores -484 with mean actions while the
