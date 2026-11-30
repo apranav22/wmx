@@ -121,17 +121,17 @@ def validate_N(runs: pd.DataFrame, metric: str, split: dict, cluster: str, rng: 
     rows = []
     for form, (f, *_) in N_FORMS.items():
         p = fit_N(form, tr.N.to_numpy(float), tr[metric].to_numpy(float))
-        sel_err = abs(f(float(split["select"]), *p) - obs.get(split["select"], np.nan)) if p is not None else np.nan
+        sel_err = float(abs(f(float(split["select"]), *p) - obs.get(split["select"], np.nan))) if p is not None else np.nan
         parts = {c: (g.N.to_numpy(float), g[metric].to_numpy(float)) for c, g in tr.groupby(cluster)}
         cl, boots = list(parts), []
         for _ in range(n_boot if p is not None else 0):
             pick = [parts[cl[i]] for i in rng.integers(len(cl), size=len(cl))]
             q = fit_N(form, np.concatenate([x for x, _ in pick]), np.concatenate([y for _, y in pick]))
             if q is not None:
-                boots.append([f(float(n), *q) for n in split["test"]])
+                boots.append([float(f(float(n), *q)) for n in split["test"]])
         boots = np.array(boots).reshape(-1, len(split["test"]))
         for i, n in enumerate(split["test"]):
-            pred, o = (f(float(n), *p) if p is not None else np.nan), obs.get(n, np.nan)
+            pred, o = (float(f(float(n), *p)) if p is not None else np.nan), float(obs.get(n, np.nan))
             lo, hi = np.percentile(boots[:, i], [2.5, 97.5]) if len(boots) > 1 else (np.nan, np.nan)
             rows.append(dict(metric=metric, form=form, ok=p is not None, params=None if p is None else p.tolist(),
                              n_train=int(tr[metric].notna().sum()), n_dropped=int(tr[metric].isna().sum()),
