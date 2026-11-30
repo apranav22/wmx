@@ -292,7 +292,7 @@ def test_early_checkpoints(tmp_path):
                        "members": 2, "wm_steps": 2, "batch": 2, "seq_len": 4, "bc_steps": 2, "ac_hidden": 16, "H": 3,
                        "critic_warmup": 1, "ac_steps": 8, "every": 4, "early_checkpoints": [1, 2],
                        "eval_episodes": 2, "imag_starts": 2, "probe_steps": 2})
-    assert list(run(cfg, tmp_path / "run").step) == [0, 1, 2, 4, 8]
+    assert list(run(cfg, tmp_path / "run").step) == [0, 2, 3, 4, 8]   # early steps are counted from critic_warmup = 1
 
 
 def test_pi0_temperature_scales_std_and_keeps_d0(tmp_path):

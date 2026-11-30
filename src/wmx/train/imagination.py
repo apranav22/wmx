@@ -199,7 +199,7 @@ def run_ac(cfg, run_dir: Path, model, pi0: Actor, sampler: SequenceSampler, obs0
     ac = ImaginationAC(model, pi, hidden, cfg.gamma, cfg.lam, cfg.entropy, cfg.actor_lr, cfg.critic_lr, cfg.slow_decay,
                        cfg.grad_clip, mopo)
     rows, logs, start = [], {}, 0
-    early = set(getattr(cfg, "early_checkpoints", ()))   # vector tasks; Crafter has none
+    early = {cfg.critic_warmup + s for s in getattr(cfg, "early_checkpoints", ())}   # counted from when the actor starts moving; Crafter has none
     if (run_dir / STATE_FILE).exists():
         st = torch.load(run_dir / STATE_FILE, map_location=device, weights_only=False)
         pi.load_state_dict(st["pi"])

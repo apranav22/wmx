@@ -170,6 +170,16 @@ the sharpening one explicit, reported number.
   several temperatures against the mean action and the data. Suggests the largest temperature reaching 90% of the
   mean-action return. Not yet run.
 
+## 2026-11-30: bench_early result, and early checkpoints now count from `critic_warmup`
+
+Job 44467 (0.75 GPU-h). Every checkpoint at steps 0-800 has d_real = 0: the actor is frozen for the first
+`critic_warmup` = 1000 steps, so those rows are all pi0 and their spread is evaluation noise (ensemble true return
+487-1132 at d = 0). By step 1600 (d 9-40) true return is already at or below pi0 for all three models. The window where a
+rise could happen, steps 1000-1600, had no checkpoints, so the question is still open.
+
+Fix: `early_checkpoints` are now offsets from `critic_warmup` (base.yaml: [0, 25, ..., 3200] -> steps 1000-4200).
+Re-run bench_early once `pi0_temperature` is set, so the re-run also uses the sharper pi0 (one run, ~0.75 GPU-h).
+
 ## Open TODO
 
 - [ ] **RSSM memory-reset test** (pi0 diagnostic, next step 2). RSSM's pi0 scores -484 with mean actions while the

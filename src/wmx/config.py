@@ -188,7 +188,7 @@ class VectorConfig(EnvFields):
     critic_warmup: int
     ac_steps: int
     every: int
-    early_checkpoints: list[int]  # extra checkpoint steps before the first `every` (the true-return peak can be there)
+    early_checkpoints: list[int]  # extra checkpoints at critic_warmup + s: the actor is frozen before critic_warmup
     plan_iters: list[int]         # planner iterations, one row each (0 = pi0) when plan_axis = iters
     plan_axis: str                # iters: rows = plan_iters; alpha: rows = plan_alphas at max(plan_iters) iterations
     plan_alphas: list[float]      # executed first-step Gaussian = pi0 moved a fraction alpha toward the planner's
