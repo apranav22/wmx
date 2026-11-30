@@ -115,6 +115,25 @@ The work started on Pranav's fork (apranav22/wmx, branch `mujoco-fixes`) and was
 `667a354` (tabular study E1-E6, exploratory-study-0); the rebase was clean. `burst_setup.sh` clones from it. Existing
 checkouts on crunchy and burst need their remote and branch switched. The fork's `mujoco-fixes` is superseded.
 
+## 2026-11-30: SAC and IQL reference lines (crunchy, all 27 runs done)
+
+Mean over 3 seeds of the final and best evaluation return:
+
+| Env | SAC final / best (1M real steps) | IQL N=100K final / best | IQL N=900K final / best |
+|---|---|---|---|
+| HalfCheetah-v5 | 10,232 / 10,232 | 6,320 / 9,325 | 13,495 / 15,157 |
+| Hopper-v5 | 1,401 / 3,176 | 3,489 / 3,605 | 3,566 / 3,621 |
+| Walker2d-v5 | 4,151 / 5,065 | 6,084 / 6,210 | 6,092 / 6,233 |
+
+- **SAC is not a ceiling here.** It is below IQL in every environment; the Minari medium data (HalfCheetah episodes
+  average 11,620, max 13,924) comes from policies trained longer than 1M steps.
+- **Use best, not final, for reference lines.** SAC Hopper collapses late (3,176 -> 1,401); IQL HalfCheetah at N=100K
+  drops from 9,325 to 6,320.
+- For scale: pi0's mean action on the ensemble model (HalfCheetah, N=100K) scored 9,430, about IQL's best at that N.
+
+Open decision (Pranav): the ceiling line. Options: best of SAC-best / IQL-best / best data episode per environment
+(free); SAC for longer, e.g. 3M steps; or two plain reference lines without a "ceiling" label.
+
 ## Open TODO
 
 - [ ] **RSSM memory-reset test** (pi0 diagnostic, next step 2). RSSM's pi0 scores -484 with mean actions while the
@@ -124,5 +143,6 @@ checkouts on crunchy and burst need their remote and branch switched. The fork's
   start states) on longer windows. Not yet written.
 - [x] Denser early checkpoints: `early_checkpoints` (2026-11-27).
 - [ ] Maybe a lower actor learning rate, decided after a run with the early checkpoints.
+- [ ] Choose the ceiling line (see 2026-11-30 SAC/IQL entry).
 - [ ] Tell Arnav the three design decisions (sizing control, best-of-n for the planning claim, shared probe + a
   sentence in the proposal on how delta is measured), then the PR.
