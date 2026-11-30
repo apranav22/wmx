@@ -184,7 +184,7 @@ Re-run bench_early once `pi0_temperature` is set, so the re-run also uses the sh
 
 HalfCheetah: tau 1.0 gives 685 (10% of the mean-action return 7102), 0.15 gives 7229 (102%) -> **0.15, provisional**. Large spread
 across BC seeds (+-5.5K on the mean action: one BC seed fits badly); the bench's pi0 is a good fit (mean action 9430).
-Hopper: tau 1.0 already gives 91% (3246 vs 3575, above the data's 2906) -> **1.0**. Walker2d: pending.
+Hopper: tau 1.0 already gives 91% (3246 vs 3575, above the data's 2906) -> **1.0**. Walker2d: tau 1.0 gives 73% (4438 vs 6075); 0.4 gives 93%, 0.25 gives 100% with a much smaller spread across BC seeds (+-93 vs +-595) -> **0.4, provisional** (largest tau above 90%; 0.25 if the seed spread matters more).
 Note: a smaller tau makes pi0 narrower, so the same change in the policy gives a larger d. d values are comparable
 within an environment, not across environments with different tau. `configs/mujoco/bench_temp.yaml` re-runs the
 HalfCheetah bench with tau 0.15 and the corrected early checkpoints.
