@@ -194,6 +194,15 @@ fresh pi0s, not the bench's pi0 the runs use. Check: `diag_pi0.py <bench run> --
 bench's own pi0. Also: `entropy` 3e-4 rewards a wider policy, so from a narrow pi0 some of d may be the std growing back,
 not exploitation; compare d with the policy std in metrics before reading the curve.
 
+## 2026-11-30: tau on the bench's own pi0 (`diag_pi0.py --temperatures`, job 47813) -> HalfCheetah 0.2
+
+Ensemble bench pi0, 10 episodes: mean action 5994 +- 1229, full noise 901. Sampled return by tau: 0.4 3652, 0.3 2371,
+0.2 6067, 0.15 8912, 0.1 5594 (SE ~900-1400 each). Everything at tau <= 0.2 is at mean-action level within noise; 0.4
+and 0.3 are not (the dip at 0.3 is noise or a gait that sometimes fails). Chose **0.2**: the largest tau that reaches
+the mean-action return (same rule as diag_temperature.py), so pi0 stays as wide as possible, which also limits d
+growing from the entropy bonus widening the policy back out. 0.15 scored higher but within ~2 SE. `bench_temp.yaml`
+now uses 0.2. Both tests agree that tau <= 0.2 fixes HalfCheetah's pi0.
+
 ## Open TODO
 
 - [ ] **RSSM memory-reset test** (pi0 diagnostic, next step 2). RSSM's pi0 scores -484 with mean actions while the
