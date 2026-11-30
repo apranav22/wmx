@@ -134,6 +134,27 @@ Mean over 3 seeds of the final and best evaluation return:
 Open decision (Pranav): the ceiling line. Options: best of SAC-best / IQL-best / best data episode per environment
 (free); SAC for longer, e.g. 3M steps; or two plain reference lines without a "ceiling" label.
 
+## 2026-11-30: longer BC does not fix pi0 (`diag_bc.py`, job 44449)
+
+Fresh pi0 on the bench's frozen HalfCheetah models (N = 100K), 5 real episodes per point:
+
+| Model | BC steps | Spread | Held-out NLL | Sampled return | Mean-action return |
+|---|---|---|---|---|---|
+| Ensemble | 20K / 50K / 100K | 0.55 / 0.53 / 0.52 | 4.19 / 3.96 / 3.94 | -194 / 1,156 / 2,238 | 1,253 / 3,597 / 8,929 |
+| TD-MPC2 | 20K / 50K / 100K | 0.55 / 0.52 / 0.49 | 4.50 / 5.05 / 8.26 | -251 / 229 / 3 | 691 / 2,791 / 3,582 |
+
+RSSM crashed: the bench's saved configs predate `early_checkpoints` (fixed: the diag scripts now fill newer fields
+from base.yaml).
+
+- **The spread stays ~0.5 however long BC runs,** so sampled pi0 stays far below the data (2,238 vs 11,620). The
+  ensemble's held-out loss levels off after 50K (starting to overfit); TD-MPC2's worsens sharply (BC on its latents
+  overfits). With 100 training episodes, BC cannot recover how precise the data's policy was.
+- **BC runs vary a lot:** a fresh pi0 at 20K scored 1,253 with its mean action, the cached one 9,430; standard errors
+  reach +-3,400 over 5 episodes.
+- **So the fix is to narrow pi0, not to train it longer.** Options (Pranav's decision): cap `max_std` (e.g. 0.2);
+  evaluate pi0 at a lower temperature (same effect on d, explicit); or keep the wide pi0 and accept that early true
+  gains include the policy shedding noise.
+
 ## Open TODO
 
 - [ ] **RSSM memory-reset test** (pi0 diagnostic, next step 2). RSSM's pi0 scores -484 with mean actions while the
@@ -144,5 +165,6 @@ Open decision (Pranav): the ceiling line. Options: best of SAC-best / IQL-best /
 - [x] Denser early checkpoints: `early_checkpoints` (2026-11-27).
 - [ ] Maybe a lower actor learning rate, decided after a run with the early checkpoints.
 - [ ] Choose the ceiling line (see 2026-11-30 SAC/IQL entry).
+- [ ] Choose how to narrow pi0 (see 2026-11-30 BC entry), then re-run diag_bc for RSSM.
 - [ ] Tell Arnav the three design decisions (sizing control, best-of-n for the planning claim, shared probe + a
   sentence in the proposal on how delta is measured), then the PR.
