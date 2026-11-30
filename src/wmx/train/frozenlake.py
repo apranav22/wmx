@@ -23,7 +23,7 @@ def run(cfg: FrozenLakeConfig, run_dir: Path) -> pd.DataFrame:
 
     rng = np.random.default_rng(cfg.seed)
 
-    env = make_env(cfg.map_name, cfg.slippery, cfg.seed)
+    env = make_env(cfg.map_name, cfg.slippery, cfg.seed, cfg.map_size, cfg.map_p, cfg.map_seed, cfg.time_limit)
     
     if cfg.H > env.spec.max_episode_steps:
         raise ValueError(f"H={cfg.H} exceeds the env time limit {env.spec.max_episode_steps}")

@@ -5,6 +5,7 @@ from pathlib import Path
 import yaml
 
 from wmx.models.rssm import SIZES
+from wmx.envs.frozenlake import STOCK_SIZES
 from wmx.models.tabular import FILL_RULES
 
 
@@ -13,7 +14,11 @@ class FrozenLakeConfig:
     task: str                     # "frozenlake"
     exp: str                      # experiment name (sweep file stem)
     seed: int
-    map_name: str                 # "8x8"
+    map_name: str                 # "4x4", "8x8" (stock) or "random"
+    map_size: int                 # side length; must match a stock map's
+    map_p: float                  # random maps: frozen-tile probability (stock: unused)
+    map_seed: int                 # random maps: fixes the layout across data seeds (stock: unused)
+    time_limit: int               # env time limit; >= H
     slippery: bool
     N: int                        # offline transitions
     data_eps: float               # random-action prob of the data policy
@@ -34,6 +39,10 @@ class FrozenLakeConfig:
             "task must be 'frozenlake'": self.task == "frozenlake",
             f"fill must be in {FILL_RULES}": self.fill in FILL_RULES,
             "optimizer in pg/bok": self.optimizer in ("pg", "bok"),
+            "map_name in 4x4, 8x8, random; map_size matches a stock map":
+                self.map_name == "random" or STOCK_SIZES.get(self.map_name) == self.map_size,
+            "map_size >= 2, 0 < map_p <= 1": self.map_size >= 2 and 0 < self.map_p <= 1,
+            "time_limit >= H": self.time_limit >= self.H,
             "0 < pi0_eps <= 1": 0 < self.pi0_eps <= 1,
             "0 <= data_eps <= 1": 0 <= self.data_eps <= 1,
             "0 < gamma <= 1 and 0 < data_vi_gamma < 1": 0 < self.gamma <= 1 and 0 < self.data_vi_gamma < 1,

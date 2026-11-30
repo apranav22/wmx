@@ -143,6 +143,25 @@ Every one is a config field marked `# TODO(Arnav): decide`. The placeholders let
 - **Scaling:** a joint log-linear law in N, M, H (the factors that vary), fitted on non-held-out cells. Each held-out cell is reported with its prediction, its observation, its CI, and whether the prediction falls inside the CI.
 - **Q3 onset:** the first d at which the imagined−true gap exceeds its d=0 value by ε. Predictors: √(ε/δ), H and 1/(1−γ), compared by Spearman ρ on log axes.
 
+## FrozenLake scaling and Crafter port (Pranav, from branch `crafter-dreamer`)
+- **Crafter env:** `experiments/dreamer/` runs in its own Python 3.11 venv (`requirements.txt`; torch from the
+  CUDA index), outside the `wmx` package, because crafter + gym 0.26 need `numpy<2`. DreamerV3 is vendored
+  (NM512/dreamerv3-torch, PyTorch) rather than the official JAX code: `frozen.py` freezes the WM, clones π₀
+  and trains in imagination, which is simpler in PyTorch. JAX is the fallback if `bench.py` is too slow.
+- **Random maps:** `map_name: random` draws a `map_size`² map with gymnasium's `generate_random_map(p=map_p)`,
+  fixed by `map_seed` across data seeds. 12x12 and 16x16 use p = 0.85, map_seed 5: optimum 0.79 / 0.81 at H 200 / 400
+  (stock 8x8: 0.64). At p = 0.8 the optimum is ≈ 0 (slipping into holes); at p = 0.95 it is ≈ 1 (no risk to exploit).
+- **Scaling analysis** (`analysis/scaling.py`): valid cell = ≥ 50% of seeds exploited and ≤ 10% with no peak;
+  held-out = largest valid N; pass = |obs − pred| ≤ 1.96 SE. Rules fixed before the HPC sweep.
+- **Stage B selection** (`analysis/pick_stage_b.py`): per pilot, the longest run of consecutive valid N (cells with
+  ≥ 3 seeds). Every map with ≥ 3 cells runs, smallest first; < 4 cells is marked WEAK. Grid: 12 log-spaced N across
+  the window (2 s.f.) × 30 seeds. Every map's result is reported, pass or fail.
+  Changed 2026-11-22, before any stage B data: the first rule ran only the widest window (ties to the smaller map).
+  With 8x8 and 12x12 tied at one decade, that picked 8x8, where d\* is pinned below d(π\*, π₀) = 3.24. 12x12 has room
+  for d\* to move, and the contrast between maps is the result. CPU is free on crunchy1.
+  Seeds 0–4 repeat the pilot's seeds where N coincides (window edges), so 25 of 30 are fresh there.
+
+
 ## VERIFY locations
 Check each of these first when you run.
 - `configs/frozenlake/base.yaml` `lr` — tune so that true return peaks and then falls within `steps`.

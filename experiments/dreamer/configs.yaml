@@ -1,0 +1,63 @@
+# Overlays on third_party/dreamerv3_torch/configs.yaml, applied in order after
+# `defaults`. Typical stack: crafter crafter_ours size_s
+
+# Our Crafter settings on top of the upstream `crafter` block.
+crafter_ours:
+  time_limit: 10000          # Crafter's own episode length; the default 1000 truncated episodes
+  video_pred_log: False      # no moviepy; also disables the per-episode eval video
+  eval_every: 2.5e4
+  eval_episode_num: 10
+  log_every: 1e4
+
+# Model sizes: deter, hidden, units and CNN depth scale together. Depth (5-layer
+# heads/actor/critic) and latent (32 x 32 discrete) stay fixed.
+# Parameter counts are the world model's, printed at startup
+# ("Optimizer model_opt has N variables"); see experiments/dreamer/README.md.
+size_xs:
+  dyn_deter: 128
+  dyn_hidden: 128
+  units: 128
+  encoder: {cnn_depth: 16}
+  decoder: {cnn_depth: 16}
+
+size_s:
+  dyn_deter: 256
+  dyn_hidden: 256
+  units: 256
+  encoder: {cnn_depth: 24}
+  decoder: {cnn_depth: 24}
+
+size_m:
+  dyn_deter: 512
+  dyn_hidden: 512
+  units: 384
+  encoder: {cnn_depth: 32}
+  decoder: {cnn_depth: 32}
+
+size_l:
+  dyn_deter: 1024
+  dyn_hidden: 768
+  units: 640
+  encoder: {cnn_depth: 48}
+  decoder: {cnn_depth: 48}
+
+# Tiny run for checking the pipeline end to end, not for results.
+smoke:
+  steps: 3000
+  prefill: 500
+  batch_size: 4
+  batch_length: 16
+  train_ratio: 64
+  eval_every: 1500
+  eval_episode_num: 1
+  log_every: 500
+  time_limit: 300
+
+# NYU burst, 1x A100 40 GB (c12m85-a100-1). Instances whose GPU sits idle for 20 min are shut down, so the
+# online run evaluates rarely and briefly (its Crafter score comes from train episodes) and every driver resumes.
+# VERIFY batch_size / train_ratio with bench.py before the collection run (rtx2 used batch 32, ratio 128).
+burst:
+  batch_size: 32
+  train_ratio: 128
+  eval_every: 1e5
+  eval_episode_num: 2
