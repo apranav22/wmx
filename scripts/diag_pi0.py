@@ -16,18 +16,31 @@ import numpy as np
 import torch
 from torch.distributions import Independent, Normal
 
-from wmx.config import load_config
+import yaml
+
+from wmx.config import make_config
 from wmx.data.replay import SequenceSampler, load_dataset, select_budget
 from wmx.policies.actor_critic import GaussianActor
 from wmx.train.imagination import evaluate_real, load_or_train
 from wmx.train.vector import WM_FIELDS, build, make_env
 from wmx.utils import get_device, guard_step
 
+def load_run_config(run_dir: Path):
+    """The run's saved config, with any field added to configs/mujoco/base.yaml after the run was made taken from there
+    (e.g. early_checkpoints, which none of the model-relevant fields depend on). Prints what was filled in."""
+    raw = yaml.safe_load((run_dir / "config.yaml").read_text())
+    base = yaml.safe_load(Path("configs/mujoco/base.yaml").read_text())
+    missing = {k: v for k, v in base.items() if k not in raw and k != "base"}
+    if missing:
+        print(f"config: filled from configs/mujoco/base.yaml (newer than the run): {sorted(missing)}", flush=True)
+    return make_config({**missing, **raw})
+
+
 ap = argparse.ArgumentParser()
 ap.add_argument("run_dir", type=Path)
 ap.add_argument("--episodes", type=int, default=5)
 args = ap.parse_args()
-cfg = load_config(args.run_dir / "config.yaml")
+cfg = load_run_config(args.run_dir)
 rng, device = np.random.default_rng(cfg.seed), get_device(cfg.device)
 
 ds = load_dataset(cfg.data_dir)                                    # same selection as vector.run
