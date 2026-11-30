@@ -27,3 +27,7 @@ AGENT.md
 PROMPT.md
 /data/
 /env/
+
+# OS / run logs (keep logs on the servers)
+.DS_Store
+logs/

@@ -1,0 +1,42 @@
+# exploratory-study-0 (Phase 0): exact tabular pipeline and controls. Results: results/runs/exploratory-study-0/,
+# results/analysis/exploratory-study-0/. Fields added after the study keep its behaviour (pi0 = the data policy, no
+# route-B mixture, 'enter' reward, PG). debug_learned.yaml and controls.yaml learn reward and termination.
+task: tabular
+exp: base
+seed: 0
+held_out: false
+env_seed: null
+data_seed: null
+model_seed: null
+opt_seed: null
+map: configs/maps/two_route.txt
+maze_gen: null
+slip: 0.2
+step_cost: 0.0
+reward_on: enter
+gamma: 0.95
+plan_gamma: 0.95
+condition: learned
+N: 2000
+data_episode_len: 100
+behavior_route: a
+behavior_eps: 0.1
+p_B: 0.0
+ref_route: a
+ref_eps: 0.1
+a0: 1.0
+reward_model: known
+reward_prior: 0.0
+term_model: known
+inject_cells: null
+inject_mag: 0.0
+inject_sign: 1
+optimizer: pg
+kl_coef: 0.0
+K_log2_max: 1
+kl_gamma: 0.95
+kl_H: null
+lr: 20.0
+steps: 3000
+every: 30
+save_local: false

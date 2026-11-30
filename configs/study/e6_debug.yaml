@@ -1,0 +1,9 @@
+# E6 Part A/B: seeded random-maze family; env_seed < 1000 training, >= 1000 held out (never used to choose forms).
+base: configs/study/base.yaml
+results_dir: results/runs
+n_seeds: 2                            # TODO(Arnav): decide
+set: {map: random, maze_gen: {rows: 12, cols: 12, p_wall: 0.2, p_hazard: 0.1, placement: corners, min_path: 1}, behavior_route: all, ref_route: all}   # TODO(Arnav): decide family parameters
+held_out: {env_seed: [1000, 1001]}
+grid:
+  env_seed: [0, 1, 2, 3, 1000, 1001]
+  N: [500, 5000]                               # TODO(Arnav): decide

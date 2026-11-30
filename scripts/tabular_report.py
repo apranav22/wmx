@@ -1,4 +1,4 @@
-"""Phase-0 analysis and plots for exact tabular sweeps (docs/RUNNING.md §10). Reads finished runs only.
+"""Phase-0 analysis and plots for exact tabular sweeps (docs/RUNNING.md §9). Reads finished runs only.
   python scripts/tabular_report.py analyze configs/tabular/controls.yaml
       -> results/analysis/tabular/<sweep>/runs.csv    one row per run (per-run summary, below)
                                           cells.csv   mean and 95% bootstrap CI over seeds per (condition, N)

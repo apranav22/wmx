@@ -1,0 +1,10 @@
+# E1 final: exploitation reproduction (oracle runs are identical across N and seed; the analysis uses one per env).
+base: configs/study/base.yaml
+results_dir: results/runs
+n_seeds: 30
+grid:
+  "map,slip,behavior_route,ref_route,behavior_eps,ref_eps":
+    - [configs/maps/two_route.txt, 0.2, a, a, 0.1, 0.1]
+    - [configs/maps/frozenlake8x8.txt, 0.6666666666666666, all, all, 0.5, 0.5]  # TODO(Arnav): FrozenLake data / pi0 eps
+  N: [500, 1000, 5000]
+  condition: [oracle, learned]

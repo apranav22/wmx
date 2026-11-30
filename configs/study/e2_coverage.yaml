@@ -1,0 +1,7 @@
+# E2 Part B/C: route-B data coverage at fixed N (two-route maze); per-(s,a) arrays saved. Seeds are paired across p_B.
+base: configs/study/base.yaml
+results_dir: results/runs
+n_seeds: 30
+set: {N: 2000, save_local: true}   # TODO(Arnav): decide N
+grid:
+  p_B: [0.0, 0.01, 0.05, 0.1, 0.2, 0.5]

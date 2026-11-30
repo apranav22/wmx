@@ -120,20 +120,24 @@ All fields are open decisions except `smooth_window` and `n_boot`. See docs/DECI
 | disagreement_kappa | disagreement onset threshold | 0.5 **OD** |
 | n_boot | bootstrap resamples | 1000 |
 
-## Exact tabular, Phase 0 (`task: tabular`, configs/tabular/base.yaml)
-| Field | Meaning | Default |
+## Exact tabular (`task: tabular`; configs/study/base.yaml, configs/exploratory-study-0/base.yaml)
+| Field | Meaning | Study default |
 |---|---|---|
-| `seed` | base seed; the four seeds below are spawned from it when null | set by sweep |
+| `seed`, `held_out` | base seed (env/data/model/opt seeds spawned from it when null); held-out flag set by the sweep | sweep |
 | `env_seed`, `data_seed`, `model_seed`, `opt_seed` | explicit seeds (null = spawned) | null |
-| `map` | map file, `random:RxC` (uses `env_seed`) or `random:RxC:SEED` | two_route.txt |
-| `slip`, `step_cost` | P(perpendicular move); per-step cost | 0.2, 0 (OD) |
-| `gamma` | return discount (< 1) | 0.95 (OD) |
-| `condition` | `oracle` / `fixed` / `learned` | set by sweep |
-| `N`, `data_episode_len` | offline transitions; reset interval | 2000, 100 (OD) |
-| `behavior_route`, `behavior_eps` | data policy: route-restricted optimum + ε uniform | a, 0.1 (OD) |
-| `reference`, `pi0_eps` | π₀ = `behavior` or `bc` (smoothing `pi0_eps`) | behavior, 0.01 (OD) |
+| `map`, `maze_gen` | map file, `random:RxC:SEED`, or `random` with `maze_gen` {rows, cols, p_wall, p_hazard, placement, min_path} seeded by `env_seed` | two_route.txt |
+| `slip`, `step_cost` | P(perpendicular move); per-step cost | 0.2 (OD), 0 |
+| `reward_on` | `enter` (reward on entering G; G/H terminal) or `state` (reward per step in G; G/H absorbing; R shared) | enter |
+| `gamma`, `plan_gamma` | return discount; discount used to build the data / reference route policies | 0.95, 0.95 (OD) |
+| `condition` | `oracle` / `fixed` / `learned` / `injected` | learned |
+| `N`, `data_episode_len` | offline transitions (nested across N for one data seed); reset interval | 1000, 100 (OD) |
+| `behavior_route`, `behavior_eps`, `p_B` | data policy: route optimum + ε uniform; per-episode probability of the route-B policy | a, 0.1 (OD), 0 |
+| `ref_route`, `ref_eps` | fixed π₀ = (1 − ε)·route optimum + ε·uniform | a, 0.1 (OD) |
 | `a0` | Dirichlet prior strength of T̂ | 1.0 (OD) |
-| `reward_model`, `reward_prior` | `known` / `learned`; reward of unseen (s,a) | known, 0 (OD) |
-| `term_model` | `known` / `learned` | known (OD) |
-| `kl_gamma`, `kl_H` | trajectory-KL stopping (docs/METRICS.md) | 0.95, null (OD) |
-| `lr`, `steps`, `every` | exact-PG step size (VERIFY), steps, checkpoint interval | 20, 3000, 30 |
+| `reward_model`, `reward_prior` | `known` / `learned`; reward of unseen (s,a) | known, 0 |
+| `term_model` | `known` / `learned` | learned |
+| `inject_cells`, `inject_mag`, `inject_sign` | `injected`: cells (`b` or `r,c;r,c`), mass moved, ±1 (best / worst reachable cell) | null, 0, 1 |
+| `optimizer`, `kl_coef`, `K_log2_max` | `pg` / `pg_kl` / `bok`; KL penalty; best-of-K up to 2^K | pg, 0, 16 |
+| `kl_gamma`, `kl_H` | trajectory-KL stopping (docs/METRICS.md) | 0.95 (OD), null |
+| `lr`, `steps`, `every` | exact-PG step size (VERIFY), steps, checkpoint interval | 20, 3000, 10 |
+| `save_local` | write per-(s,a) arrays per checkpoint (`local.npz`) | false |

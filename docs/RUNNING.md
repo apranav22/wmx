@@ -117,42 +117,21 @@ scripts/run/analysis.sh all              # or: frozenlake | crafter | mujoco | s
 
 Single runs: `poetry run python scripts/plot_run.py RUN_DIR d_real`.
 
-## 9. Presentation experiments (CPU, exact tabular; E1–E5)
-Five small experiments, each producing one figure in `results/presentation/`. Everything is exact (linear solves),
-except the dataset itself and E5's sampled candidate sequences. Code: `src/wmx/envs/maze.py`, `src/wmx/exact.py`,
-`scripts/presentation.py`. Configs: `configs/presentation/` (`base.yaml` plus one file per experiment).
-
-Run in this order:
-```bash
-poetry run pytest -q tests/test_presentation.py      # or inside the container, as setup.sh does
-scripts/run_presentation.sh --dry-run                # tiny settings, minutes: check results/presentation/dry/*.png
-tmux new -d -s pres scripts/run_presentation.sh      # full run; log in logs/presentation.log
-```
-In the dry run, check that E1's learned-model panel shows true return rising, then falling. If it stays flat, raise `lr`
-or `steps` in `base.yaml`; if it is noisy, lower `lr`.
-
-| Figure | Shows | Expected |
-|---|---|---|
-| `E1.png` | imagined and true return vs d, true model vs learned model | true model: the curves coincide and never fall; learned: they diverge |
-| `E2.png` | the greedy route along optimization; J of the fixed route policies π_A, π_B | the switch to route B coincides with the true-return fall; the model ranks π_B above π_A, the true env the reverse |
-| `E3.png` (+ `E3_summary.csv`) | peak, optimum − peak (log-log), gap at d_ref, fraction exploiting, d\*, ε\*_obs vs N | — |
-| `E4.png` (+ `E4_summary.csv`) | max \|J_true − J_model\| / B vs N per γ; fraction with a non-vacuous B | ratio ≤ 1 always (a printed WARNING means a bug) |
-| `E5.png` | best-of-K true and imagined return vs analytic d, median K_stable | imagined rises with K; true may peak, then fall |
-
-## 10. Phase 0: exact tabular pipeline and controls (CPU)
+## 9. exploratory-study-0 (Phase 0): exact tabular pipeline and controls (CPU)
 ```bash
 poetry run pytest -q tests/test_exact.py              # gate: all must pass
-scripts/run/tabular.sh debug                          # minutes; results/analysis/tabular/debug/
-scripts/run/tabular.sh controls                       # oracle / fixed / learned x N x 20 seeds
-poetry run python scripts/sweep.py configs/tabular/controls.yaml --list   # progress
+scripts/run/tabular.sh debug                          # minutes; results/analysis/exploratory-study-0/debug/
+scripts/run/tabular.sh debug_learned                  # reward and termination learned from data
+scripts/run/tabular.sh controls                       # oracle / fixed / learned x N x 20 seeds (learned R, term)
+poetry run python scripts/sweep.py configs/exploratory-study-0/controls.yaml --list   # progress
 ```
 Apptainer: `export SIF=$PWD/env/wmx.sif` first (§1).
 
-**Outputs.** Each run in `results/runs/tabular/<sweep>/<run>/` has:
+**Outputs.** Each run in `results/runs/exploratory-study-0/<sweep>/<run>/` has:
 - `config.yaml`;
 - `checkpoints.npz`: every checkpoint policy, π₀, the frozen model and the data;
 - `metrics.csv`;
-- `occupancy.npz`;
+- `local.npz`: only when `save_local` is set (study E2);
 - `run.json`: git hash, resolved seeds, timings;
 - `done`.
 
@@ -170,3 +149,32 @@ checkpoints are reused. The analysis step writes `runs.csv`, `cells.csv`, `curve
 - **oracle:** `gap` ≡ 0, and the true return rises to near `ceiling`.
 - **fixed:** `gap0` is the model's discrepancy on π₀ without optimisation; it should shrink with N.
 - **learned:** the true return rises, peaks, then falls, while J_model keeps rising.
+
+## 10. Study E1–E6 (CPU, exact tabular; docs/STUDY.md)
+```bash
+export SIF=$PWD/env/wmx.sif                       # Apptainer servers
+py() { apptainer exec --bind $PWD $SIF env/venv/bin/python "$@"; }
+py -m pytest -q -p no:cacheprovider tests/test_exact.py tests/test_study.py   # gate
+
+scripts/run/study.sh all debug                    # every experiment, debug sweeps (E2 injection runs in full: 40 runs)
+# check the debug figures in results/analysis/study/e*/ (lr VERIFY: learned-model true return peaks, then falls)
+tmux new -d -s study 'scripts/run/study.sh all 2>&1 | tee logs/study_all.log'     # final sweeps
+```
+**Running one experiment:**
+- `scripts/run/study.sh e3`, or `scripts/run/study.sh e3 debug`.
+- E5 has no runs of its own: run it after E1, E3 and E4.
+
+**Analysis and plotting:**
+- Analysis only: `py scripts/study.py analyze e3 configs/study/e3.yaml`.
+- Plots only, from the CSVs: `py scripts/study.py plot e3`.
+
+**Progress and profiling:**
+- Progress: `py scripts/sweep.py configs/study/e3.yaml --list | grep -c done`.
+- Profiling: each run's `run.json` holds `setup_s`, `optimise_s` and `evaluate_s`. To print the mean seconds per
+  run:
+  ```bash
+  py -c "import json,glob,statistics as s; t=[json.load(open(f)) for f in glob.glob('results/runs/study/e3_debug/*/run.json')]; print({k: round(s.mean(x[k] for x in t),2) for k in ('setup_s','optimise_s','evaluate_s')}, len(t))"
+  ```
+
+Results: `results/runs/study/<sweep>/` (raw) and `results/analysis/study/<exp>/` (CSVs and figures). Back up the
+figures with `git add -f results/analysis/study`.

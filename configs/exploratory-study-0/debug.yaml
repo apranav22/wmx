@@ -1,8 +1,8 @@
 # Phase 0 smoke test: every condition, 2 seeds, short optimisation (minutes on a laptop).
-base: configs/tabular/base.yaml
+base: configs/exploratory-study-0/base.yaml
 results_dir: results/runs
 n_seeds: 2
 set: {steps: 300, every: 10}
 grid:
-  N: [500, 5000]
+  N: [500, 5000, 50000, 500000]
   condition: [oracle, fixed, learned]

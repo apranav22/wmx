@@ -1,0 +1,10 @@
+# E2 Part D: localized transition-error injection into the TRUE model (an intervention; no data used). Deterministic,
+# so one seed. Cells are (row, col) of configs/maps/two_route.txt (route B is row 4, cols 2-8).
+base: configs/study/base.yaml
+results_dir: results/runs
+n_seeds: 1
+set: {condition: injected, save_local: true}
+grid:
+  inject_cells: [b, "4,2", "4,5", "4,8"]          # TODO(Arnav): decide locations
+  inject_mag: [0.0, 0.05, 0.1, 0.2, 0.4]          # TODO(Arnav): decide magnitudes
+  inject_sign: [1, -1]

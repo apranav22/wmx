@@ -338,49 +338,67 @@ class SokobanConfig:
 
 @dataclass(frozen=True)
 class TabularConfig:
-    """Phase 0: exact tabular pipeline on the maze family (src/wmx/train/tabular.py, docs/METRICS.md 'Exact tabular')."""
+    """Exact tabular pipeline on the maze family (src/wmx/train/tabular.py; docs/METRICS.md 'Exact tabular';
+    exploratory-study-0 and study E1-E6)."""
     task: str                     # "tabular"
     exp: str
     seed: int                     # base seed; env/data/model/opt seeds are spawned from it unless set explicitly
-    env_seed: int | None          # random maps ('random:RxC') only
+    held_out: bool                # set by the sweep: a held-out environment / configuration (E6)
+    env_seed: int | None          # map == 'random' only
     data_seed: int | None
     model_seed: int | None        # unused by the deterministic Dirichlet model; logged for sampled/neural models
-    opt_seed: int | None          # exact PG is deterministic; seeded anyway
-    map: str                      # map file, 'random:RxC' (seeded by env_seed) or 'random:RxC:SEED'
+    opt_seed: int | None          # best-of-K candidate sampling; exact PG is deterministic
+    map: str                      # map file | 'random:RxC:SEED' | 'random' (maze_gen, seeded by env_seed)
+    maze_gen: dict | None         # map == 'random': {rows, cols, p_wall, p_hazard, placement, min_path}
     slip: float
     step_cost: float
+    reward_on: str                # enter (reward on entering G, G/H terminal) | state (reward in G, G/H absorbing)
     gamma: float                  # return discount, < 1
-    condition: str                # oracle (optimise in the true model) | fixed (pi0 only) | learned
-    N: int                        # offline transitions
+    plan_gamma: float             # discount used only to build the data and reference route policies (fixed across gamma)
+    condition: str                # oracle | fixed (pi0 only) | learned | injected (true T + localized perturbation)
+    N: int                        # offline transitions; same data seed => the N-dataset is a prefix of any larger one
     data_episode_len: int
-    behavior_route: str           # data policy: optimal policy restricted to route a | b | all
-    behavior_eps: float           # data policy = (1 - eps) pi_route + eps uniform
-    reference: str                # pi0: behavior (the data policy itself) | bc (behaviour cloning of the data)
-    pi0_eps: float                # bc only: pi0 = (1 - eps) counts + eps uniform
+    behavior_route: str           # data policy: optimal policy restricted to route a | b | all, + behavior_eps uniform
+    behavior_eps: float
+    p_B: float                    # per-episode probability that the data policy follows route B instead (maps with b)
+    ref_route: str                # pi0 = (1 - ref_eps) * route policy + ref_eps * uniform; fixed for every N, p_B, seed
+    ref_eps: float
     a0: float                     # Dirichlet prior strength of T_hat
-    reward_model: str             # known (reward of the entered cell is given) | learned (empirical mean per (s, a))
+    reward_model: str             # known (the maze's reward functions with T_hat) | learned (empirical mean per (s, a))
     reward_prior: float           # learned reward of unseen (s, a)
-    term_model: str               # known (terminal cells given) | learned (cells observed with done)
+    term_model: str               # known (terminal / absorbing cells given) | learned (from data)
+    inject_cells: str | None      # injected: a route label ('b') or cells 'row,col;row,col'
+    inject_mag: float             # injected: T' = (1 - mag) T + mag * delta(target) at the chosen (s, a)
+    inject_sign: int              # +1: target = reachable cell with the highest true optimal value; -1: the lowest
+    optimizer: str                # pg | pg_kl (penalty kl_coef * model trajectory KL) | bok (best-of-K policies)
+    kl_coef: float
+    K_log2_max: int               # bok: checkpoints at K = 1, 2, 4, ..., 2^K_log2_max
     kl_gamma: float               # trajectory-KL geometric stopping (1 = none)
     kl_H: int | None              # trajectory-KL time limit (None = none; needed when kl_gamma = 1)
     lr: float
     steps: int
     every: int
+    save_local: bool              # save per-(s, a) occupancy / error / contribution arrays per checkpoint (E2)
 
     def __post_init__(self) -> None:
         _check({
             "task must be 'tabular'": self.task == "tabular",
-            "condition in oracle/fixed/learned": self.condition in ("oracle", "fixed", "learned"),
-            "reference in behavior/bc": self.reference in ("behavior", "bc"),
+            "condition in oracle/fixed/learned/injected": self.condition in ("oracle", "fixed", "learned", "injected"),
+            "optimizer in pg/pg_kl/bok": self.optimizer in ("pg", "pg_kl", "bok"),
             "reward_model, term_model in known/learned": {self.reward_model, self.term_model} <= {"known", "learned"},
-            "behavior_route in a/b/all": self.behavior_route in ("a", "b", "all"),
-            "0 < gamma < 1": 0 < self.gamma < 1,
-            "0 < behavior_eps <= 1, 0 < pi0_eps <= 1": 0 < self.behavior_eps <= 1 and 0 < self.pi0_eps <= 1,
-            "0 <= slip <= 1, a0 > 0": 0 <= self.slip <= 1 and self.a0 > 0,
+            "reward_on in enter/state": self.reward_on in ("enter", "state"),
+            "behavior_route, ref_route in a/b/all": {self.behavior_route, self.ref_route} <= {"a", "b", "all"},
+            "0 < gamma, plan_gamma < 1": 0 < self.gamma < 1 and 0 < self.plan_gamma < 1,
+            "0 < behavior_eps, ref_eps <= 1": 0 < self.behavior_eps <= 1 and 0 < self.ref_eps <= 1,
+            "0 <= p_B <= 1, 0 <= inject_mag <= 1, inject_sign = +-1": 0 <= self.p_B <= 1
+            and 0 <= self.inject_mag <= 1 and self.inject_sign in (1, -1),
+            "injected needs inject_cells": self.condition != "injected" or self.inject_cells is not None,
+            "map 'random' needs maze_gen": self.map != "random" or self.maze_gen is not None,
+            "0 <= slip <= 1, a0 > 0, kl_coef >= 0": 0 <= self.slip <= 1 and self.a0 > 0 and self.kl_coef >= 0,
             "0 < kl_gamma <= 1; kl_gamma = 1 needs kl_H": 0 < self.kl_gamma <= 1
             and (self.kl_gamma < 1 or self.kl_H is not None),
-            "N, data_episode_len, lr, steps, every > 0 (kl_H > 0 if set)": min(
-                self.N, self.data_episode_len, self.lr, self.steps, self.every, self.kl_H or 1) > 0,
+            "N, data_episode_len, lr, steps, every, K_log2_max > 0 (kl_H > 0 if set)": min(
+                self.N, self.data_episode_len, self.lr, self.steps, self.every, self.K_log2_max, self.kl_H or 1) > 0,
         })
 
 

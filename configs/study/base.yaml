@@ -1,0 +1,42 @@
+# Study E1-E6 (exact tabular, CPU): shared fields. Sweep files e*.yaml set the grid; docs/RUNNING.md §10.
+# Decisions taken (2026-11-29): reward known, termination learned; E4 uses the state-based reward (shared R);
+# Dirichlet prior uniform over cells with a0 in {0.1, 1} as E3 sensitivity; E6 = 20 training + 10 held-out mazes.
+task: tabular
+exp: base
+seed: 0
+held_out: false
+env_seed: null          # null = spawned from seed; random mazes set it in the sweep
+data_seed: null
+model_seed: null
+opt_seed: null
+map: configs/maps/two_route.txt
+maze_gen: null
+slip: 0.2               # TODO(Arnav): decide
+step_cost: 0.0
+reward_on: enter        # E4 overrides with state
+gamma: 0.95             # TODO(Arnav): decide
+plan_gamma: 0.95        # TODO(Arnav): decide  (builds data / reference route policies; fixed when gamma varies)
+condition: learned
+N: 1000
+data_episode_len: 100   # TODO(Arnav): decide
+behavior_route: a
+behavior_eps: 0.1       # TODO(Arnav): decide
+p_B: 0.0
+ref_route: a
+ref_eps: 0.1            # TODO(Arnav): decide  (pi0 full support; the same pi0 for every N, p_B and seed)
+a0: 1.0                 # TODO(Arnav): decide
+reward_model: known     # decided: known reward isolates transition-model error
+reward_prior: 0.0
+term_model: learned     # decided: termination is part of the learned transition model
+inject_cells: null
+inject_mag: 0.0
+inject_sign: 1
+optimizer: pg
+kl_coef: 0.0
+K_log2_max: 16
+kl_gamma: 0.95          # TODO(Arnav): decide  (trajectory-KL geometric stopping; = gamma here)
+kl_H: null
+lr: 20.0                # VERIFY: the debug sweeps must show the learned-model true return peak, then fall
+steps: 3000
+every: 10
+save_local: false

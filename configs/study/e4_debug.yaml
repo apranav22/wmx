@@ -1,0 +1,15 @@
+# E4: effective horizon h = 1/(1-gamma) x N. State-based reward so true and learned models share R(s,a) (theorem
+# setting); terminal-free (G, H absorbing, known). Conditional on the formulation in the project brief.
+base: configs/study/base.yaml
+results_dir: results/runs
+n_seeds: 3                            # TODO(Arnav): decide
+set: {reward_on: state, term_model: known}
+grid:
+  "gamma,kl_gamma,lr":                 # lr VERIFY per h (state-reward returns scale with h)
+    - [0.5, 0.5, 200.0]
+    - [0.8, 0.8, 80.0]
+    - [0.9, 0.9, 40.0]
+    - [0.95, 0.95, 20.0]
+    - [0.98, 0.98, 8.0]
+    - [0.99, 0.99, 4.0]
+  N: [500, 2000, 10000, 50000]

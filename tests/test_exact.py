@@ -32,7 +32,7 @@ def rand_pi(rng, S=6, A=3) -> torch.Tensor:
 
 
 def cfg(**kw):
-    d = yaml.safe_load(Path("configs/tabular/base.yaml").read_text())
+    d = yaml.safe_load(Path("configs/exploratory-study-0/base.yaml").read_text())
     return make_config(d | dict(exp="test", N=300, steps=30, every=10) | kw)
 
 

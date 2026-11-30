@@ -1,0 +1,15 @@
+# Study E1-E6 analysis settings (scripts/study.py). Fixed BEFORE looking at held-out results.
+decline_frac: 0.1        # TODO(Arnav): decide  (meaningful decline = this x (ceiling - J_true(pi0)))
+inversion_frac: 0.05     # TODO(Arnav): decide  (meaningful inversion: eps_obs >= this x (ceiling - J_true(pi0)))
+d_ref: 1.0               # TODO(Arnav): decide  (preregistered reference divergence for the gap G(N; d_ref))
+n_bins: 20               # curve binning (equal weight per seed)
+n_boot: 1000             # cluster bootstrap resamples (seeds are the clusters)
+n_boot_fit: 200          # refits per form for prediction intervals
+split: {fit_max: 10000, select: 20000, test: [50000, 100000]}   # E3: provisional split from the brief
+fit_frac: 0.3            # TODO(Arnav): decide  (E5 within-run fit cutoff: first 30% of optimisation steps)
+eps_grid: [0.01, 0.05, 0.1, 0.2]   # TODO(Arnav): decide  (E4 certification levels, in return units)
+reeval_gammas: [0.5, 0.8, 0.9, 0.95, 0.98, 0.99]   # E4 Part A: every saved policy re-evaluated at these gammas
+reeval_every: 10         # E4 Part A: every k-th checkpoint
+e6_split: {own_max: 2000, test: [10000, 50000]}    # TODO(Arnav): decide  (held-out env: its N <= own_max may be used)
+e6_metric: eps_obs       # TODO(Arnav): decide  (E6 scaling target)
+show_seed: 0             # E2 example run

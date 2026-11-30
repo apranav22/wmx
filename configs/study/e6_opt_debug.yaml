@@ -1,0 +1,8 @@
+# E6 Part C: optimizers on the same env, data, model and pi0 (training mazes only).
+base: configs/study/base.yaml
+results_dir: results/runs
+n_seeds: 2
+set: {map: random, maze_gen: {rows: 12, cols: 12, p_wall: 0.2, p_hazard: 0.1, placement: corners, min_path: 1}, behavior_route: all, ref_route: all, N: 2000, kl_coef: 0.01}  # TODO(Arnav): kl_coef, N
+grid:
+  env_seed: [0, 1, 2, 3, 4]
+  optimizer: [pg, pg_kl, bok]

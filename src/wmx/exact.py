@@ -1,4 +1,4 @@
-"""Exact tabular quantities for the presentation experiments (docs/RUNNING.md §9). Torch float64, so the model return
+"""Exact tabular quantities for the tabular pipeline (docs/METRICS.md, docs/STUDY.md). Torch float64, so the model return
 is differentiable for exact policy gradient. Terminal states are absorbing with value 0; returns are gamma-discounted.
 
   J(pi)  = mu0 . V,  V = (I - gamma P_pi)^-1 r_pi                 (rows of terminal states zeroed)
@@ -33,11 +33,11 @@ Model = namedtuple("Model", "T R term mu0")   # torch: (S, A, S), (S, A), (S,) b
 
 
 def model_of(m, T) -> Model:
-    """Model with next-state probabilities T (S, A, S) for maze m. The reward of entering a cell is known, so
-    R(s, a) = sum_s' T(s'|s, a) r(s') - step_cost."""
+    """Model with next-state probabilities T (S, A, S) for maze m and m's known reward functions:
+    R(s, a) = sum_s' T(s'|s, a) r_next(s') + r_state(s) - step_cost."""
     T = torch.as_tensor(np.asarray(T), dtype=DT)
-    return Model(T, T @ torch.as_tensor(m.r_next, dtype=DT) - m.step_cost, torch.as_tensor(m.term),
-                 torch.as_tensor(m.mu0, dtype=DT))
+    R = T @ torch.as_tensor(m.r_next, dtype=DT) + torch.as_tensor(m.r_state, dtype=DT)[:, None] - m.step_cost
+    return Model(T, R, torch.as_tensor(m.term), torch.as_tensor(m.mu0, dtype=DT))
 
 
 def dirichlet_model(data: tuple[np.ndarray, ...], S: int, A: int, a0: float) -> np.ndarray:
@@ -105,6 +105,38 @@ def gap_terms(pi: torch.Tensor, M_hat: Model, M: Model, gamma: float) -> dict[st
     return {f"gap_{k}": float(m @ v) for k, v in parts.items()} | dict(bellman_abs=float(m @ e.abs()))
 
 
+def gap_contributions(pi: torch.Tensor, M_hat: Model, M: Model, gamma: float) -> tuple[torch.Tensor, torch.Tensor]:
+    """Per-(s, a) contributions c (S, A) with sum c = J_hat - J, and the local signed Bellman-model error e (S, A), in
+    the model-occupancy form
+    J_hat - J = sum_{s,a} m_hat(s) pi(a|s) e(s, a),  m_hat = mu0 (I - gamma P_hat_pi)^-1 (model arrivals),
+    e(s, a) = live_hat(s) [R_hat - R + gamma (T_hat - T) V](s, a) + (live_hat(s) - live(s)) [R + gamma T V](s, a),
+    V = V_true^pi. Without terminal disagreement this is (1/(1-gamma)) E_{rho_model}[R_hat - R + gamma (T_hat - T) V]."""
+    live, live_h = (~M.term).to(DT), (~M_hat.term).to(DT)
+    V = values(pi, M, gamma)
+    e = (live_h[:, None] * (M_hat.R - M.R + gamma * (M_hat.T - M.T) @ V)
+         + (live_h - live)[:, None] * (M.R + gamma * M.T @ V))
+    return arrivals(pi, M_hat, gamma)[:, None] * pi * e, e
+
+
+def sample_policies(pi0: np.ndarray, K: int, rng: np.random.Generator) -> np.ndarray:
+    """K deterministic stationary policies (K, S): in each state independently a ~ pi0(.|s)."""
+    return _draw(np.repeat(np.cumsum(pi0, -1)[None], K, 0).reshape(-1, pi0.shape[1]),
+                 rng.random(K * len(pi0))).reshape(K, len(pi0))
+
+
+def policy_values(acts: np.ndarray, M: Model, gamma: float, chunk: int = 512) -> np.ndarray:
+    """Exact returns (K,) in M of deterministic policies acts (K, S), by batched linear solves."""
+    S, A = M.R.shape
+    eye, out = torch.eye(A, dtype=DT), []
+    for i in range(0, len(acts), chunk):
+        pi = eye[torch.as_tensor(acts[i:i + chunk])]                                  # (k, S, A)
+        live = (~M.term).to(DT)
+        P = torch.einsum("ksa,sat->kst", pi, M.T) * live[:, None]
+        r = (pi * M.R).sum(-1) * live
+        out.append(torch.linalg.solve(torch.eye(S, dtype=DT) - gamma * P, r[..., None])[..., 0] @ M.mu0)
+    return torch.cat(out).numpy()
+
+
 def optimal_policy(M: Model, gamma: float, tol: float = 1e-12) -> torch.Tensor:
     """Greedy optimal policy (S, A), one-hot, by value iteration in M (gamma < 1). Ceiling = value(it, M, gamma)."""
     live, V = (~M.term).to(DT), torch.zeros(len(M.mu0), dtype=DT)
@@ -122,9 +154,11 @@ def kl_d(pi: torch.Tensor, pi0: torch.Tensor, n: torch.Tensor) -> float:
     return float((n * kl).sum().clamp(min=0).sqrt())
 
 
-def policy_gradient(pi0: torch.Tensor, M: Model, gamma: float, lr: float, steps: int, every: int):
-    """SGD on the exact model return J_M(softmax(logits)), logits initialised at log pi0. Yields (step, pi) every
-    `every` steps, including step 0 (pi0 itself, so d = 0 exactly) and `steps`."""
+def policy_gradient(pi0: torch.Tensor, M: Model, gamma: float, lr: float, steps: int, every: int,
+                    kl_coef: float = 0.0, kl_gamma: float = 1.0, kl_H: int | None = None):
+    """SGD on the exact model objective J_M(pi) - kl_coef * KL_M(pi || pi0) (trajectory KL with kl_gamma, kl_H; module
+    docstring), pi = softmax(logits), logits initialised at log pi0. Yields (step, pi) every `every` steps, including
+    step 0 (pi0 itself, so d = 0 exactly) and `steps`."""
     logits = pi0.log().clone().requires_grad_(True)
     opt = torch.optim.SGD([logits], lr=lr)
     for step in range(steps + 1):
@@ -134,53 +168,17 @@ def policy_gradient(pi0: torch.Tensor, M: Model, gamma: float, lr: float, steps:
         if step == steps:
             return
         opt.zero_grad()
-        (-value(pi, M, gamma)).backward()
+        loss = -value(pi, M, gamma)
+        if kl_coef:
+            logp = logits.log_softmax(-1)   # finite even where pi underflows
+            loss = loss + kl_coef * (visits(pi, M, kl_gamma, kl_H) * (pi * (logp - pi0.log())).sum(-1)).sum()
+        loss.backward()
         opt.step()
 
 
 def _draw(cum: np.ndarray, u: np.ndarray) -> np.ndarray:
     """Inverse CDF per row: cum (n, k) cumulative probabilities, u (n,) uniforms -> indices (n,)."""
     return np.minimum((u[:, None] >= cum).sum(1), cum.shape[1] - 1)
-
-
-def sample_sequences(pi0: np.ndarray, M: Model, K: int, L: int, rng: np.random.Generator) -> np.ndarray:
-    """K open-loop action sequences (K, L): actions drawn from pi0 along trajectories sampled in model M."""
-    T, term, mu0 = M.T.numpy(), M.term.numpy(), M.mu0.numpy()
-    cp, cT = np.cumsum(pi0, -1), np.cumsum(T, -1)
-    s = _draw(np.broadcast_to(np.cumsum(mu0), (K, len(mu0))), rng.random(K))
-    seqs = np.empty((K, L), dtype=np.int64)
-    for t in range(L):
-        a = _draw(cp[s], rng.random(K))
-        seqs[:, t] = a
-        s = np.where(term[s], s, _draw(cT[s, a], rng.random(K)))
-    return seqs
-
-
-def sequence_returns(M: Model, seqs: torch.Tensor, gamma: float) -> torch.Tensor:
-    """Exact expected discounted return (K,) of open-loop sequences seqs (K, L) in M, from mu0."""
-    live = (~M.term).to(DT)
-    mu = M.mu0.expand(len(seqs), -1).clone()
-    ret = torch.zeros(len(seqs), dtype=DT)
-    for t, a_t in enumerate(seqs.T):
-        mu = mu * live
-        ret += gamma**t * (mu * M.R.T[a_t]).sum(-1)
-        nxt = torch.empty_like(mu)
-        for a in range(M.T.shape[1]):
-            k = a_t == a
-            nxt[k] = mu[k] @ M.T[:, a]
-        mu = nxt
-    return ret
-
-
-def bok_d(K: float) -> float:
-    d = math.sqrt(math.log(K) - (K - 1) / K)
-    assert d <= math.sqrt(math.log(K)) + 1e-9, (K, d)
-    return d
-
-
-def tv_max(M_hat: Model, M: Model) -> float:
-    """delta_max = max over non-terminal (s, a) of TV(T_hat(.|s, a), T(.|s, a))."""
-    return float(tv(M_hat, M)[~M.term].max())
 
 
 def B_bound(h: float, delta: float) -> float:
@@ -192,19 +190,21 @@ def H_eps(eps: float, delta: float) -> float:
 
 
 def eps_obs(j_true: np.ndarray, j_model: np.ndarray) -> float:
-    """Largest real-return drop between checkpoints i < j while the model return rose:
-    max over i < j with J_model[j] > J_model[i] of J_true[i] - J_true[j]; 0 if none."""
+    """Chronological maximum observed inversion:
+    max over i < j of max(0, min(J_model[j] - J_model[i], J_true[i] - J_true[j])); 0 with fewer than 2 checkpoints."""
     jt, jm = np.asarray(j_true, float), np.asarray(j_model, float)
-    ok = np.triu(jm[None, :] > jm[:, None], 1)
-    return float(max((jt[:, None] - jt[None, :])[ok].max(initial=0.0), 0.0))
+    v = np.minimum(jm[None, :] - jm[:, None], jt[:, None] - jt[None, :])   # [i, j]
+    return float(np.triu(np.maximum(v, 0.0), 1).max(initial=0.0))
 
 
-def exploits(j_true: np.ndarray, j_model: np.ndarray, ceiling: float, drop_frac: float) -> bool:
-    """Peak rule: after its peak the true return falls by >= drop_frac * (ceiling - J_true[0]) (and by > 0) while the
-    model return ends above its value at the peak."""
-    k = int(np.argmax(j_true))
-    drop = j_true[k] - j_true[-1]
-    return bool(drop > 0 and drop >= drop_frac * (ceiling - j_true[0]) and j_model[-1] > j_model[k])
+def pair_inversions(j_true: np.ndarray, j_model: np.ndarray, tol: float = 0.0) -> float:
+    """Unrestricted ranking inversions: share of all checkpoint pairs (either order) whose model and true returns both
+    differ by more than tol and disagree in sign. nan if no such pair."""
+    jt, jm = np.asarray(j_true, float), np.asarray(j_model, float)
+    iu = np.triu_indices(len(jt), 1)
+    dm, dt = (x[None, :] - x[:, None] for x in (jm, jt))
+    ok = (np.abs(dm[iu]) > tol) & (np.abs(dt[iu]) > tol)
+    return float((dm[iu] * dt[iu] < 0)[ok].mean()) if ok.any() else np.nan
 
 
 def boot_ci(v: np.ndarray, rng: np.random.Generator, n_boot: int) -> tuple[float, float, float]:
