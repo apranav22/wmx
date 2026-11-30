@@ -2,9 +2,28 @@
 Arnav Verma (https://namesarnav.com/) · New York University, Courant
 
 A policy optimized only inside a frozen learned world model exploits the model's errors. As optimization continues,
-imagined return keeps rising, while true return rises, peaks and then falls. This repo fits scaling laws for that
-exploitation, in the style of Gao et al. (2023), with d = √KL(π‖π₀) on the x-axis. The laws are fitted across data,
-model size, imagination horizon and architecture, in five settings plus an analysis step:
+imagined return keeps rising, while true return rises, peaks and then falls. That this *can* happen is already known.
+The goal here is to **predict** it: how the onset and severity of exploitation scale with dataset size N, model size
+P, optimization pressure d = √KL(π‖π₀), effective horizon h = 1/(1−γ), imagination horizon H, and data coverage. The
+practical aim is to know how far a policy can be optimized inside an imperfect model before real performance drops.
+
+**Current priority: the exact tabular study (E1–E6, CPU).** On small mazes and FrozenLake 8×8, everything (returns,
+occupancies, KL, the return-gap decomposition) is computed exactly by linear solves, so scaling laws can be fitted and
+tested on held-out conditions without training noise. See [section 3A](#a-study-e1e6-exact-tabular-cpu-current-priority)
+and [docs/STUDY.md](docs/STUDY.md).
+
+| Exp | Question | Status |
+|---|---|---|
+| exploratory-study-0 | infrastructure, oracle / fixed-policy / learned-model controls | done ([results](results/analysis/exploratory-study-0)) |
+| E1 | reproduce exploitation (FrozenLake, two-route maze) | built |
+| E2 | mechanism: data coverage, local errors, error injection | built |
+| E3 | dataset-size scaling laws, validated on held-out N | built |
+| E4 | effective horizon and the theoretical bound B(h, δ) | built |
+| E5 | functional forms in d; predicting the rest of a run | built (reuses E1, E3, E4) |
+| E6 | transfer to held-out mazes; optimizer comparison | built |
+| E7–E10, T1 | neural capacity, continuous control, rollout horizon, offline stopping rule, theory | planned |
+
+The earlier neural settings (Tasks 1–6 below) remain available:
 
 | Task | Setting | Hardware |
 |---|---|---|
@@ -18,7 +37,7 @@ model size, imagination horizon and architecture, in five settings plus an analy
 Contents:
 1. [Setup](#1-setup)
 2. [How running works](#2-how-running-works)
-3. [The experiments](#3-the-experiments), Tasks 1–6
+3. [The experiments](#3-the-experiments): the tabular study E1–E6, then Tasks 1–6
 4. [Outputs](#4-outputs)
 5. [Splitting work across people and servers](#5-splitting-work-across-people-and-servers)
 6. [Repository map and docs](#6-repository-map-and-docs)
@@ -120,6 +139,39 @@ ls results/runs/<task>/<sweep>/*/done | wc -l     # finished runs; totals are in
 
 Time estimates are rough guesses, not measurements. Time one `debug` run before planning a big sweep.
 
+### A. Study E1–E6 (exact tabular, CPU; current priority)
+```bash
+py -m pytest -q tests/test_exact.py tests/test_study.py     # gate
+scripts/run/study.sh all debug                              # every experiment, small settings
+tmux new -d -s study 'scripts/run/study.sh all 2>&1 | tee logs/study_all.log'   # final sweeps
+scripts/run/study.sh e3                                     # or one experiment (debug: add `debug`)
+```
+Here `py` stands for `env/venv/bin/python` inside the container, or `poetry run python`.
+
+| Exp | Sweeps (`configs/study/`) | Final runs |
+|---|---|---|
+| E1 | `e1` | 360 |
+| E2 | `e2_coverage`, `e2_inject` | 220 |
+| E3 | `e3` | 2,400 |
+| E4 | `e4` (+ re-evaluation of saved policies at every γ) | 240 |
+| E5 | none: analyses E1, E3, E4 | — |
+| E6 | `e6`, `e6_opt` | 1,350 |
+
+- **How it works:** every run collects data, fits a Dirichlet world model, freezes it, and optimizes a fixed
+  reference policy π₀ inside it. Every checkpoint is then evaluated exactly under the true and the learned model.
+- **Integrity checks:** a run fails if the frozen model changes, if a checkpoint beats the true optimum, or if the
+  gap decomposition doesn't add up.
+- **Open decisions:** marked `TODO(Arnav)` in `configs/study/*.yaml`, listed in `docs/DECISIONS.md`.
+- **Full details:** design, statistics, deviations and workload are in [docs/STUDY.md](docs/STUDY.md). Commands are
+  in [docs/RUNNING.md §10](docs/RUNNING.md).
+
+**exploratory-study-0** is the infrastructure and controls study that came first. Its configs are in
+`configs/exploratory-study-0/`, it re-runs with `scripts/run/tabular.sh`, and its results are in
+`results/analysis/exploratory-study-0/`. It found:
+- When the model is given the true hazards, it is pessimistic and is not exploited.
+- When reward and termination are learned from data, the model is almost exact on π₀ (error about 0.001), yet
+  optimizing inside it lowers the true return by about 0.3.
+
 ### Task 1 — FrozenLake (CPU)
 Exact setting: tabular world model, exact policy gradient, exact KL and δ. Answers Q1–Q3 cleanly.
 ```bash
@@ -215,6 +267,8 @@ scripts/run/analysis.sh all               # or one task; skips sweeps with no fi
 | baselines (SAC, PPO, IQL) | `results/baselines/...` |
 | cached world models / π₀ (don't delete) | `results/models/...` |
 | tables + figures | `results/analysis/<task>/<sweep>/` |
+| study E1–E6: raw runs (+ `checkpoints.npz`, `run.json` timings) | `results/runs/study/<sweep>/<run>/` |
+| study E1–E6: CSVs + numbered figures | `results/analysis/study/<exp>/` |
 
 | Question | Figure |
 |---|---|
@@ -249,13 +303,16 @@ Rules:
 | Path | Contents |
 |---|---|
 | `src/wmx/` | metrics, configs, envs, world models, policies, per-run pipelines, analysis |
-| `configs/` | one base config per task + one sweep file per experiment; `analysis.yaml` |
+| `configs/` | one base config per task + one sweep file per experiment; `analysis.yaml`; `study/`, `exploratory-study-0/`, `maps/` |
 | `scripts/run/*.sh` | the entry points above; `scripts/sweep.py` (resumable grids) is what they call |
+| `scripts/study.py` | study E1–E6 analysis (`analyze`) and figures (`plot`), kept separate from running |
 | `tests/` | sanity checks + unit tests (CPU, ~1–2 min) |
 | `AGENTS.md` | instructions for an automated agent reproducing the project |
 
 | Doc | Contents |
 |---|---|
+| [STUDY](docs/STUDY.md) | the tabular study E1–E6: design, statistics, decisions, deviations, workload |
+| [AUDIT](docs/AUDIT.md) | repository audit and measurement confounds found before the study |
 | [RUNNING](docs/RUNNING.md) | run order, time estimates, checks per task |
 | [EXPERIMENTS](docs/EXPERIMENTS.md) | every experiment: question, config, expected result, bug signals |
 | [METRICS](docs/METRICS.md) | d, δ, d*, functional forms and fits → code |
