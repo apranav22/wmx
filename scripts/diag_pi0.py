@@ -39,6 +39,8 @@ def load_run_config(run_dir: Path):
 ap = argparse.ArgumentParser()
 ap.add_argument("run_dir", type=Path)
 ap.add_argument("--episodes", type=int, default=5)
+ap.add_argument("--temperatures", type=float, nargs="*", default=[],
+                help="also report the sampled real return of THIS run's pi0 at each temperature (e.g. 0.3 0.2 0.15 0.1)")
 args = ap.parse_args()
 cfg = load_run_config(args.run_dir)
 rng, device = np.random.default_rng(cfg.seed), get_device(cfg.device)
@@ -101,3 +103,10 @@ ps = np.array(per_step)
 print("imagined  pi0 reward per step in the model, by segment of the episode: " +
       ", ".join(f"t{a}-{a + 99}: {ps[a:a + 100].mean():.2f}" for a in range(0, len(ps), 200)) +
       f"  (data mean per step {rt.mean():.2f})")
+
+for tau in args.temperatures:                                       # same pi0, same seeds, narrower sampling
+    pi0.temperature = tau
+    r = evaluate_real(model, pi0, pi0, mk, seeds, cfg.delta_quantiles, device)
+    print(f"tau {tau:<5g} sampled return {r['true_return']:.1f} +- {r['true_return_se']:.1f}  "
+          f"({100 * r['true_return'] / greedy['true_return']:.0f}% of mean action)")
+pi0.temperature = 1.0

@@ -182,12 +182,17 @@ Re-run bench_early once `pi0_temperature` is set, so the re-run also uses the sh
 
 ## 2026-11-30: pi0 temperature per environment (`diag_temperature.py`, job 47803)
 
-HalfCheetah: tau 1.0 gives 685 (10% of the mean-action return 7102), 0.15 gives 7229 (102%) -> **0.15**. Large spread
+HalfCheetah: tau 1.0 gives 685 (10% of the mean-action return 7102), 0.15 gives 7229 (102%) -> **0.15, provisional**. Large spread
 across BC seeds (+-5.5K on the mean action: one BC seed fits badly); the bench's pi0 is a good fit (mean action 9430).
 Hopper: tau 1.0 already gives 91% (3246 vs 3575, above the data's 2906) -> **1.0**. Walker2d: pending.
 Note: a smaller tau makes pi0 narrower, so the same change in the policy gives a larger d. d values are comparable
 within an environment, not across environments with different tau. `configs/mujoco/bench_temp.yaml` re-runs the
 HalfCheetah bench with tau 0.15 and the corrected early checkpoints.
+Why 0.15 is provisional: (1) it is the smallest value tested, the only one above 90%, and nothing between 0.25 and 0.15
+or below was tried; (2) 3 BC seeds x 5 episodes, +-5.7K across seeds, so 60% vs 102% is partly noise; (3) the test fit
+fresh pi0s, not the bench's pi0 the runs use. Check: `diag_pi0.py <bench run> --episodes 10 --temperatures ...` on the
+bench's own pi0. Also: `entropy` 3e-4 rewards a wider policy, so from a narrow pi0 some of d may be the std growing back,
+not exploitation; compare d with the policy std in metrics before reading the curve.
 
 ## Open TODO
 
