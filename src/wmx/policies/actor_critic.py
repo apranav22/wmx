@@ -38,16 +38,20 @@ class DiscreteActor(nn.Module):
 
 class GaussianActor(nn.Module):
     """pi(.|s) = prod_i N(u_i; mu_i(s), std_i(s)) over pre-tanh actions u; env action = tanh(u).
-    std = min_std + (max_std - min_std) sigmoid(.). min_std > 0 is the pi0 smoothing. KL is invariant under the shared
-    bijection tanh, so KL in u-space equals KL over env actions."""
+    std = temperature * (min_std + (max_std - min_std) sigmoid(.)). min_std > 0 is the pi0 smoothing. KL is invariant
+    under the shared bijection tanh, so KL in u-space equals KL over env actions. `temperature` (default 1) is a plain
+    attribute, not a parameter: setting it on a trained pi0 sharpens it without changing its weights or checksum, and a
+    policy deep-copied from it keeps the same scale (docs/LOG.md, 2026-11-30)."""
 
     def __init__(self, inp: int, hidden: int, act_dim: int, min_std: float, max_std: float):
         super().__init__()
         self.net, self.min_std, self.max_std = mlp(inp, hidden, 2 * act_dim, 2), min_std, max_std
+        self.temperature = 1.0
 
     def forward(self, s: torch.Tensor) -> Independent:
         mu, raw = self.net(s).chunk(2, -1)
-        return Independent(Normal(mu, self.min_std + (self.max_std - self.min_std) * torch.sigmoid(raw)), 1)
+        std = self.min_std + (self.max_std - self.min_std) * torch.sigmoid(raw)
+        return Independent(Normal(mu, self.temperature * std), 1)
 
     def to_vec(self, a: torch.Tensor) -> torch.Tensor:
         return torch.tanh(a)

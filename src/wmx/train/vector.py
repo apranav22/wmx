@@ -185,6 +185,10 @@ def run(cfg: VectorConfig, run_dir: Path) -> pd.DataFrame:
     pi0 = (DiscreteActor(model.state_dim, cfg.ac_hidden, A, cfg.pi0_eps) if discrete else
            GaussianActor(model.state_dim, cfg.ac_hidden, A, cfg.pi0_eps, cfg.max_std)).to(device)
     model, pi0 = load_or_train(cfg, WM_FIELDS, model, pi0, sampler, np.random.default_rng([cfg.seed, 1]), device)
+    if cfg.pi0_temperature != 1:   # after BC and the cache, so cached models stay valid (not in WM_FIELDS)
+        if discrete:
+            raise ValueError("pi0_temperature applies to continuous (Gaussian) actors only")
+        pi0.temperature = cfg.pi0_temperature
     hold_sampler = SequenceSampler(ds, hold_eps, cfg.seq_len, A if discrete else None)
     hold_native = holdout_error(model, hold_sampler, std.to(device), np.random.default_rng([cfg.seed, 2]), device)
 
@@ -208,7 +212,8 @@ def run(cfg: VectorConfig, run_dir: Path) -> pd.DataFrame:
     saturated = float((np.abs(acts) > 1 - cfg.bc_action_eps).mean()) if not discrete else 0.0
     info = dict(N=cfg.N, M=m_step if cfg.params_match == "step" else m_total, M_total=m_total, M_step=m_step,
                 params_match=cfg.params_match, H=cfg.H, arch=cfg.arch, width=width, env_id=cfg.env_id,
-                optimizer=cfg.optimizer, mopo_lambda=cfg.mopo_lambda, holdout_error=hold,
+                optimizer=cfg.optimizer, mopo_lambda=cfg.mopo_lambda, pi0_temperature=cfg.pi0_temperature,
+                holdout_error=hold,
                 holdout_error_native=hold_native, bc_saturated_frac=saturated, held_out=cfg.held_out)
     print(f"{cfg.arch}: width {width}, M_step {m_step}, M_total {m_total}, holdout_error {hold:.4f} "
           f"(native {hold_native:.4f}), saturated actions {saturated:.4f}", flush=True)

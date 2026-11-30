@@ -38,6 +38,7 @@ grad_clip: 100.0
 # --- pi0 ---
 pi0_eps: 0.05             # TODO(Arnav): decide  (pi0 min std in pre-tanh units; keeps KL finite)
 max_std: 1.0
+pi0_temperature: 1.0      # TODO(Pranav): per env, from scripts/diag_temperature.py; BC's spread (~0.5) is far noisier than the data
 bc_steps: 20000
 bc_lr: 3.0e-4
 bc_action_eps: 1.0e-3     # BC target atanh(clamp(a, +-(1 - eps))): |a| = 1 -> 3.8, not 7.25 (eps 1e-6)

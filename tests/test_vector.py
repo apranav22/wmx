@@ -293,3 +293,21 @@ def test_early_checkpoints(tmp_path):
                        "critic_warmup": 1, "ac_steps": 8, "every": 4, "early_checkpoints": [1, 2],
                        "eval_episodes": 2, "imag_starts": 2, "probe_steps": 2})
     assert list(run(cfg, tmp_path / "run").step) == [0, 1, 2, 4, 8]
+
+
+def test_pi0_temperature_scales_std_and_keeps_d0(tmp_path):
+    pi = GaussianActor(3, 8, 2, 0.05, 1.0)
+    s = torch.randn(4, 3)
+    full = pi(s).base_dist.scale
+    pi.temperature = 0.3
+    assert torch.allclose(pi(s).base_dist.scale, 0.3 * full)
+    from wmx.train.vector import run
+    fake_dataset(tmp_path / "data")
+    cfg = make_config({**load_config("configs/mujoco/base.yaml").__dict__, "env_id": "Pendulum-v1",
+                       "episode_length": 10, "data_dir": str(tmp_path / "data"), "model_cache_dir": str(tmp_path / "m"),
+                       "device": "cpu", "N": 120, "holdout": 60, "arch": "ensemble", "params": 3000, "layers": 2,
+                       "members": 2, "wm_steps": 2, "batch": 2, "seq_len": 4, "bc_steps": 2, "ac_hidden": 16, "H": 3,
+                       "critic_warmup": 1, "ac_steps": 4, "every": 2, "early_checkpoints": [],
+                       "eval_episodes": 2, "imag_starts": 2, "probe_steps": 2, "pi0_temperature": 0.5})
+    df = run(cfg, tmp_path / "run")
+    assert df.d_real[0] == 0 and df.d_imag[0] == 0 and (df.pi0_temperature == 0.5).all()

@@ -170,6 +170,7 @@ class VectorConfig(EnvFields):
     grad_clip: float
     pi0_eps: float                # pi0 smoothing: min std (continuous) or uniform mix (discrete) (open decision)
     max_std: float                # Gaussian actor max std
+    pi0_temperature: float        # pi0's std is scaled by this after BC (1 = the BC fit); the optimized policy inherits it
     bc_steps: int
     bc_lr: float
     bc_action_eps: float          # BC fits atanh(clamp(a, -1 + eps, 1 - eps)); saturated actions become finite outliers
@@ -218,6 +219,7 @@ class VectorConfig(EnvFields):
             "0 < plan_elites <= plan_pop, plan_iters >= 0": 0 < self.plan_elites <= self.plan_pop
             and all(i >= 0 for i in self.plan_iters) and self.plan_temperature >= 0,
             "params_match in step/total": self.params_match in ("step", "total"),
+            "0 < pi0_temperature <= 1": 0 < self.pi0_temperature <= 1,
             "early_checkpoints ascending, >= 0": self.early_checkpoints == sorted(set(self.early_checkpoints))
             and all(s >= 0 for s in self.early_checkpoints),
             "plan_axis in iters/alpha": self.plan_axis in ("iters", "alpha"),

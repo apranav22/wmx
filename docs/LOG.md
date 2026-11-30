@@ -155,6 +155,21 @@ from base.yaml).
   evaluate pi0 at a lower temperature (same effect on d, explicit); or keep the wide pi0 and accept that early true
   gains include the policy shedding noise.
 
+## 2026-11-30: pi0 temperature (decision: sharpen pi0 by a temperature, not cap `max_std`)
+
+Pranav chose a temperature over capping `max_std` or keeping the wide pi0: it keeps BC's best-fit mean, needs no
+retraining (`max_std` is part of the world-model cache key; the temperature is applied after the cache), and makes
+the sharpening one explicit, reported number.
+
+- `GaussianActor.temperature` (plain attribute, default 1): std is multiplied by it. Not a parameter, so it leaves
+  checksums and cached models unchanged; the optimized policy, deep-copied from pi0, keeps the same scale.
+- `pi0_temperature` (VectorConfig; base.yaml 1.0 until chosen, `TODO(Pranav)`), set after `load_or_train`; logged per
+  row. Continuous actors only.
+- `scripts/diag_temperature.py` picks it per environment on CPU: fits pi0 with the run's recipe (ensemble input =
+  normalized observations, so no world model is trained), over several BC seeds, and reports sampled return at
+  several temperatures against the mean action and the data. Suggests the largest temperature reaching 90% of the
+  mean-action return. Not yet run.
+
 ## Open TODO
 
 - [ ] **RSSM memory-reset test** (pi0 diagnostic, next step 2). RSSM's pi0 scores -484 with mean actions while the
@@ -165,6 +180,7 @@ from base.yaml).
 - [x] Denser early checkpoints: `early_checkpoints` (2026-11-27).
 - [ ] Maybe a lower actor learning rate, decided after a run with the early checkpoints.
 - [ ] Choose the ceiling line (see 2026-11-30 SAC/IQL entry).
-- [ ] Choose how to narrow pi0 (see 2026-11-30 BC entry), then re-run diag_bc for RSSM.
+- [x] Choose how to narrow pi0: temperature (2026-11-30).
+- [ ] Run `diag_temperature.py`, set `pi0_temperature` per environment; re-run diag_bc for RSSM.
 - [ ] Tell Arnav the three design decisions (sizing control, best-of-n for the planning claim, shared probe + a
   sentence in the proposal on how delta is measured), then the PR.
