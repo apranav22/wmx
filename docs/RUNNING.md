@@ -179,10 +179,10 @@ tmux new -d -s study 'scripts/run/study.sh all 2>&1 | tee logs/study_all.log'   
 Results: `results/runs/study/<sweep>/` (raw) and `results/analysis/study/<exp>/` (CSVs and figures). Back up the
 figures with `git add -f results/analysis/study`.
 
+## 11. FrozenLake scaling on larger maps (Pranav, HPC)
 **Before moving on:** across N, d* and peak true return should increase with N. Measured with `base.yaml`
 (5 seeds): d* ≈ 1.6 at N=500, 2.0 at N=2000, 3.8 at N=10000. The old 0.21 / 0.28 came from the pilot, not this pipeline.
 
-## 4. Scaling on larger maps (HPC)
 8x8 is exploited only up to N ≈ 10K, too narrow a range for a power law (`EXPERIMENT_LOG.md`). Random 12x12 and 16x16
 maps (`base_12x12.yaml`, `base_16x16.yaml`) keep coverage incomplete for longer.
 
