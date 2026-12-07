@@ -30,6 +30,7 @@ def run(cfg: CrafterConfig, run_dir: Path) -> pd.DataFrame:
                     cfg.kl_dyn, cfg.kl_rep).to(device)
     pi0 = DiscreteActor(wm.state_dim, wm.hidden, N_ACTIONS, cfg.pi0_eps).to(device)
     wm, pi0 = load_or_train(cfg, WM_FIELDS, wm, pi0, sampler, np.random.default_rng([cfg.seed, 1]), device)
+    seed_everything(cfg.seed + 3)  # val_* must not depend on whether the world model came from the cache
     val = validate(wm, SequenceSampler(ds, held, cfg.seq_len, N_ACTIONS), cfg, np.random.default_rng([cfg.seed, 4]),
                    device)
     seed_everything(cfg.seed + 1)  # same AC streams whether or not the world model came from the cache
