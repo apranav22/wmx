@@ -103,3 +103,34 @@ def test_pipeline_end_to_end(tmp_path):
     assert np.load(tmp_path / "run" / "evals.npz")["raw"].shape == (3, 4, 2)
     assert (df.real_env_steps > 0).all() and (tmp_path / "run" / "done").exists()
     assert len(list((tmp_path / "models").glob("*.pt"))) == 1
+
+
+def test_ac_resume_matches_uninterrupted(tmp_path, monkeypatch):
+    """A run killed mid actor-critic and re-run resumes from run_dir/ac_state.pt and gives the same metrics.csv."""
+    pytest.importorskip("crafter")
+    import pandas as pd
+    from wmx.policies.actor_critic import ImaginationAC
+    from wmx.train.crafter import run
+    fake_dataset(tmp_path / "data", episodes=6, length=50)
+    cfg = make_config({**load_config("configs/crafter/base.yaml").__dict__, "data_dir": str(tmp_path / "data"),
+                       "model_cache_dir": str(tmp_path / "models"), "device": "cpu", "N": 200, "size": "test",
+                       "stoch": 4, "classes": 4, "wm_steps": 2, "bc_steps": 2, "batch": 2, "seq_len": 8,
+                       "H": 3, "critic_warmup": 1, "ac_steps": 6, "every": 2, "eval_episodes": 2, "val_N": 50,
+                       "episode_length": 10})
+    full = run(cfg, tmp_path / "full")
+
+    update, calls = ImaginationAC.update, []
+    def dies_after_3(self, *a, **k):
+        calls.append(1)
+        if len(calls) == 4:
+            raise KeyboardInterrupt("killed")  # after the checkpoint at step 2 and one more update
+        return update(self, *a, **k)
+    monkeypatch.setattr(ImaginationAC, "update", dies_after_3)
+    with pytest.raises(KeyboardInterrupt):
+        run(cfg, tmp_path / "resumed")
+    assert not (tmp_path / "resumed" / "done").exists()
+    assert len(pd.read_csv(tmp_path / "resumed" / "metrics.csv")) == 2      # checkpoints 0 and 2
+    monkeypatch.setattr(ImaginationAC, "update", update)
+    resumed = run(cfg, tmp_path / "resumed")
+    pd.testing.assert_frame_equal(full, resumed)
+    assert (tmp_path / "resumed" / "done").exists() and (tmp_path / "resumed" / "ac_state.pt").exists()

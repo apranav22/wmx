@@ -151,8 +151,26 @@ def run_ac(cfg, run_dir: Path, model, pi0: Actor, sampler: SequenceSampler, make
                        cfg.grad_clip)
     rng, rows, raw, logs = np.random.default_rng([cfg.seed, 2]), [], [], {}
     n = len(eval_seeds)
-    for step in range(cfg.ac_steps + 1):
-        if step % cfg.every == 0 or step == cfg.ac_steps:
+    # Resume: the actor-critic state is saved after every evaluation point to run_dir/ac_state.pt (atomic write) and
+    # restored here, RNG streams included, so a killed run continues from its last checkpoint instead of step 0.
+    # The file is kept after `done`: it holds the final policy, critic and optimizer state.
+    ckpt, start = run_dir / "ac_state.pt", 0
+    resumed = ckpt.exists()
+    if resumed:
+        st = torch.load(ckpt, map_location=device, weights_only=False)
+        pi.load_state_dict(st["pi"])
+        ac.critic.load_state_dict(st["critic"])
+        ac.slow.load_state_dict(st["slow"])
+        ac.opt_a.load_state_dict(st["opt_a"])
+        ac.opt_c.load_state_dict(st["opt_c"])
+        ac.scale, rng.bit_generator.state = st["scale"], st["np_rng"]
+        torch.set_rng_state(st["torch_rng"])
+        if st["cuda_rng"] is not None and torch.cuda.is_available():
+            torch.cuda.set_rng_state_all(st["cuda_rng"])
+        rows, raw, logs, start = st["rows"], st["raw"], st["logs"], st["step"]
+        print(f"resume from step {start} ({len(rows)} checkpoints)", flush=True)
+    for step in range(start, cfg.ac_steps + 1):
+        if (step % cfg.every == 0 or step == cfg.ac_steps) and not (resumed and step == start):  # evaluated before the save
             im = evaluate_imag(model, pi, pi0, obs0, cfg.episode_length)
             re = evaluate_real(model, pi, pi0, [make_env(s) for s in eval_seeds], cfg.delta_quantiles, device)
             rows.append(dict(update=step, grad_updates=step, synthetic_transitions=step * cfg.batch * cfg.seq_len * cfg.H,
@@ -163,6 +181,12 @@ def run_ac(cfg, run_dir: Path, model, pi0: Actor, sampler: SequenceSampler, make
             raw.append(np.stack([re["ret"], im["ret"], re["kl"], im["kl"]]))
             pd.DataFrame(rows).to_csv(run_dir / "metrics.csv", index=False)
             print(f"step {step}", {k: rows[-1][k] for k in ("J_model", "J_true", "d_model", "d_true")}, flush=True)
+            tmp = ckpt.with_suffix(f".tmp{os.getpid()}")
+            torch.save(dict(step=step, rows=rows, raw=raw, logs=logs, pi=pi.state_dict(), critic=ac.critic.state_dict(),
+                            slow=ac.slow.state_dict(), opt_a=ac.opt_a.state_dict(), opt_c=ac.opt_c.state_dict(),
+                            scale=ac.scale, np_rng=rng.bit_generator.state, torch_rng=torch.get_rng_state(),
+                            cuda_rng=torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None), tmp)
+            os.replace(tmp, ckpt)
         if step == cfg.ac_steps:
             break
         batch = sampler.sample(cfg.batch, rng, device)
