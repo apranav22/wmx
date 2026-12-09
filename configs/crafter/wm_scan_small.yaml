@@ -1,0 +1,9 @@
+# EXPLORATORY: world-model-only scan on the Dreamer data (no policy optimization). Logs val_* on held-out episodes
+# and pi0's real vs imagined return at update 0. Trained models land in the shared cache (reused by D1/D2).
+base: configs/crafter/base.yaml
+results_dir: results/runs
+n_seeds: 1
+set: {ac_steps: 1, every: 1, critic_warmup: 0, episode_length: 1000}
+grid:
+  N: [50000, 100000, 300000, 1000000]
+  size: [xs, s]
