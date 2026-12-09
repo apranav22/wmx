@@ -1,0 +1,12 @@
+# EXPLORATORY, not pre-registered. The pilot's setting with dense early checkpoints, to locate the true-return peak,
+# which the pilot (every 2000) placed inside its first interval (d_true 0 -> ~25 by update 2000).
+# episode_length 1000 mainly truncates imagined episodes (real ones average ~190 steps). Reuses the pilot's cached
+# world models and pi0 (same WM fields), so nothing is retrained.
+base: configs/crafter/base.yaml
+results_dir: results/runs
+n_seeds: 2
+set: {ac_steps: 4000, every: 100, episode_length: 1000}
+grid:
+  N: [100000]
+  size: [s]
+  H: [15]
