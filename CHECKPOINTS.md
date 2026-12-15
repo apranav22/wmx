@@ -1,4 +1,5 @@
 ---
+license: mit
 pretty_name: wmx Crafter world models and dataset
 tags:
 - reinforcement-learning
@@ -20,12 +21,20 @@ Hosted at **https://huggingface.co/datasets/apranav22/wmx**.
 
 | Path | Size | What |
 |---|---|---|
-| `data/crafter/{obs,action,reward,is_first,is_terminal}.npy` | 13 GB | Flat offline dataset converted from an official DreamerV3 Crafter replay with `scripts/convert_dreamer_replay.py`; `obs` is (T, 64, 64, 3) uint8 |
+| `data/crafter/{obs,action,reward,is_first,is_terminal}.npy` | 13 GB | Flat offline dataset, about 1.05M steps; `obs` is (T, 64, 64, 3) uint8 (see *Provenance*) |
 | `models/crafter/N=<N>_seed=<seed>_<key>.pt` | 3 GB, 34 files | `{"model": RSSM state_dict, "pi0": actor state_dict}` for one (size, N, seed) |
 
 `<key>` is the first 10 hex digits of `sha1(repr([cfg[f] for f in WM_FIELDS]))` (`src/wmx/train/crafter.py`), so it
 changes with the size and every world-model setting but not with H or the actor-critic settings. Runs that differ only
 in H or actor-critic settings share one file.
+
+## Provenance
+
+`data/crafter` is the replay buffer of one online run of the official JAX DreamerV3
+([danijar/dreamerv3](https://github.com/danijar/dreamerv3)) on Crafter, made by `scripts/run/crafter.sh dreamer`:
+`python dreamerv3/main.py --configs crafter --run.steps 1.1e6` (default seed), then
+`scripts/convert_dreamer_replay.py` flattens the replay chunks into these arrays. The DreamerV3 commit was not pinned
+(the script clones `--depth 1`), so a rerun gives a different dataset; use these files to reproduce the paper.
 
 ## Use
 
@@ -81,3 +90,5 @@ cached key trains its own model (a missing file is not an error). To get one mod
 
 Not included: actor-critic checkpoints (each sweep run is 3000 updates from a cached model) and the raw DreamerV3
 replay. Environment: `requirements-crafter.lock`.
+
+License: MIT (see `LICENSE` in the code repository). Crafter and DreamerV3 are MIT-licensed.
