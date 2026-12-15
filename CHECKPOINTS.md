@@ -1,3 +1,15 @@
+---
+pretty_name: wmx Crafter world models and dataset
+tags:
+- reinforcement-learning
+- world-models
+- model-based-rl
+- crafter
+- dreamerv3
+size_categories:
+- 1M<n<10M
+---
+
 # Crafter world models and dataset
 
 Frozen world models, behaviour-cloned π₀ and the offline dataset behind the Crafter results in
