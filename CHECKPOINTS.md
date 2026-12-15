@@ -64,7 +64,7 @@ cached key trains its own model (a missing file is not an error). To get one mod
 | xs | 300k | 2 | `N=300000_seed=2_7e18e4ef5e.pt` | capacity_small, data_small, wm_scan_small |
 | xs | 1M | 0 | `N=1000000_seed=0_e1adb9d835.pt` | data_small, wm_scan_small |
 | xs | 1M | 1 | `N=1000000_seed=1_9ea99b5bc9.pt` | data_small, wm_scan_small |
-| xs | 1M | 2 | `N=1000000_seed=2_ffc9511c75.pt` | data_small |
+| xs | 1M | 2 | `N=1000000_seed=2_ffc9511c75.pt` | data_small (pending: run still training) |
 | s | 50k | 0 | `N=50000_seed=0_7103a5188d.pt` | data_small, wm_scan_small |
 | s | 50k | 1 | `N=50000_seed=1_d4e25fc62b.pt` | data_small, wm_scan_small |
 | s | 50k | 2 | `N=50000_seed=2_50fa6a6e6e.pt` | data_small, wm_scan_small |
