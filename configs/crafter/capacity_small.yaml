@@ -1,0 +1,9 @@
+# EXPLORATORY: capacity sweep at N=300K on cached xs/s/m/l world models, pilot_fine protocol.
+# l (held out) has a cached world model for seed 0 only.
+base: configs/crafter/base.yaml
+results_dir: results/runs
+n_seeds: 3
+set: {N: 300000, H: 15, ac_steps: 3000, every: 500, episode_length: 1000, eval_dense: 10, eval_dense_until: 1500, actor_lr: 1.0e-5}
+grid:
+  size: [xs, s, m, l]
+held_out: {size: [l]}

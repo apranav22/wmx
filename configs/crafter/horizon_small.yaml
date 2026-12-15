@@ -1,0 +1,8 @@
+# EXPLORATORY: horizon sweep on cached s/300K world models (3 seeds), pilot_fine protocol.
+base: configs/crafter/base.yaml
+results_dir: results/runs
+n_seeds: 3
+set: {N: 300000, size: s, ac_steps: 3000, every: 500, episode_length: 1000, eval_dense: 10, eval_dense_until: 1500, actor_lr: 1.0e-5}
+grid:
+  H: [5, 10, 15, 30, 50]
+held_out: {H: [50]}

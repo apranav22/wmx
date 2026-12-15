@@ -1,0 +1,13 @@
+# EXPLORATORY, not pre-registered. pilot_dense's setting with an evaluation every 10 steps over updates 1000-1500:
+# the actor starts at critic_warmup=1000 and d_true jumps 0 -> ~16-23 within 100 updates at actor_lr 3e-5, so
+# pilot_dense (every 100) never resolved the peak. Slower actor learning rates spread the move away from pi0.
+# Reuses the pilot's cached world models and pi0 (same WM fields), so nothing is retrained.
+base: configs/crafter/base.yaml
+results_dir: results/runs
+n_seeds: 2
+set: {ac_steps: 3000, every: 500, episode_length: 1000, eval_dense: 10, eval_dense_until: 1500}
+grid:
+  N: [100000]
+  size: [s]
+  H: [15]
+  actor_lr: [3.0e-5, 1.0e-5, 3.0e-6]

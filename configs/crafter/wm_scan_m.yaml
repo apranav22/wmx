@@ -1,0 +1,8 @@
+# EXPLORATORY: seeds 1-2 for RSSM size m at all N (seed 0 comes from wm_scan_large). World model only.
+base: configs/crafter/base.yaml
+results_dir: results/runs
+n_seeds: 3
+set: {ac_steps: 1, every: 1, critic_warmup: 0, episode_length: 1000}
+grid:
+  N: [50000, 100000, 300000, 1000000]
+  size: [m]

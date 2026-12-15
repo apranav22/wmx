@@ -1,0 +1,10 @@
+# EXPLORATORY: data sweep at sizes xs and s on cached wm_scan_small models (3 seeds), pilot_fine protocol
+# (actor_lr 1e-5, dense evaluation every 10 steps over updates 1000-1500).
+base: configs/crafter/base.yaml
+results_dir: results/runs
+n_seeds: 3
+set: {H: 15, ac_steps: 3000, every: 500, episode_length: 1000, eval_dense: 10, eval_dense_until: 1500, actor_lr: 1.0e-5}
+grid:
+  N: [50000, 100000, 300000, 1000000]
+  size: [xs, s]
+held_out: {N: [1000000]}
