@@ -1,6 +1,7 @@
 # Environment the Crafter sweeps ran in (scripts/slurm/array_gpu.sbatch -> $SIF + env/venv)
 # image: env/wmx.sif from docker://python:3.11-slim (scripts/run/setup.sh), sha256 cf77b39dc1b5b56346bb20d6d1d15b98348176a837b677dafb0b9af1e4c3a1f6
 # Python 3.11.18
+# wmx itself: editable install of this repo (pip install -e .) at the commit in each run's git.txt
 cloudpickle==3.1.3
 contourpy==1.3.3
 crafter==1.8.3
@@ -63,4 +64,3 @@ triton==3.9.0
 typing_extensions==4.16.0
 tzdata==2026.6
 websockets==17.4
--e /scratch/pa2896/wmx-main
