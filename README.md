@@ -115,6 +115,23 @@ scripts/run/crafter.sh grid                         # joint N x size x H (option
 scripts/run/crafter.sh analyze
 ```
 
+**What the paper reports** are the exploratory `*_small` sweeps (3000 actor-critic updates, `actor_lr` 1e-5, dense
+evaluation; see each config's header), not the grids above.
+- **Results without running anything:** `crafter_results/runs/` holds every run's `metrics.csv`, resolved
+  `config.yaml`, `env.json` and `git.txt`. `scripts/crafter_analysis.ipynb` redraws the paper's Crafter figures and
+  numbers from it (CPU, numpy / pandas / matplotlib).
+- **Dataset and trained world models:** [huggingface.co/datasets/apranav22/wmx](https://huggingface.co/datasets/apranav22/wmx)
+  (13.5 GB dataset + 3 GB of world models and π₀). [`CHECKPOINTS.md`](CHECKPOINTS.md) maps each model file to its
+  (size, N, seed) and sweeps, and gives the download commands. With them in `data/crafter` and
+  `results/models/crafter`, the sweeps below skip world-model training and only run the actor-critic.
+- **Rerun:** world-model scans first (they train and cache the models), then the actor-critic sweeps:
+  ```bash
+  for s in wm_scan_small wm_scan_large wm_scan_m horizon_small data_small capacity_small; do
+    py scripts/sweep.py configs/crafter/$s.yaml --workers 1        # or: --slurm --sbatch scripts/slurm/array_gpu.sbatch
+  done
+  ```
+  Environment the runs used: `requirements-crafter.lock`.
+
 ### Analysis, figures and tables (CPU; re-run whenever something finishes)
 ```bash
 scripts/run/analyze_all.sh            # study plots, neural reports, SAC references, scaling fits, figures, LaTeX, compute
